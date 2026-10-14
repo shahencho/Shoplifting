@@ -21,6 +21,9 @@ header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;
 .logo{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent);color:#0B0D10;
   box-shadow:0 0 24px rgba(255,107,44,.35)}
 .vsep{width:1px;height:24px;background:var(--line2)}
+.srcrow{display:flex;align-items:center;gap:10px;margin-bottom:6px}.srcrow label{font-size:13px;color:var(--ink2)}
+.srcrow select{flex:1;min-width:0}.srcnote{font-size:13px;color:var(--ink2);margin:0 0 10px;line-height:1.4}
+.marks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 2px;font-size:13px;color:var(--ink2)}.marks b{color:var(--ink);font-variant-numeric:tabular-nums}
 .camhdr{display:flex;flex-direction:column;line-height:1.2}.camhdr b{font-size:14px;font-weight:600}
 .camhdr span{font:12px var(--mono);color:var(--muted)}
 header .sp{flex:1}
@@ -263,7 +266,6 @@ dialog{border:0;padding:0;background:transparent;color:var(--ink)}dialog::backdr
         <li>RTSP must be on in the camera settings. Substream: H.264, stream encryption off.</li>
         <li>Other brand or a different port? Paste the full stream URL below.</li>
       </ul>
-      <div id=c-vidrow hidden><label for=c-vid>Test video (fire/data)</label><select id=c-vid><option value="">Choose a recording…</option></select></div>
       <div class=or>or paste a full stream URL (RTSP, HTTP, HLS, YouTube live)</div>
       <input id=c-url class=mono placeholder="rtsp://user:pass@192.168.1.64:554/..." style="margin-top:6px">
       <div class=btns><button class=b id=c-test>Test connection</button><button class="b primary" id=c-save>Save and continue</button></div>
@@ -305,6 +307,8 @@ dialog{border:0;padding:0;background:transparent;color:var(--ink)}dialog::backdr
   <div id=l-banner></div>
   <div class=live>
     <section style="min-width:0">
+      <div class=srcrow><label for=l-src>Source</label><select id=l-src aria-label="Camera or test recording"></select></div>
+      <div class=srcnote id=l-srcnote></div>
       <div class=video id=l-video><img id=l-img alt="live view">
         <div class=ph id=l-ph><div><div class=circ id=l-phic><span class=spin></span></div><div class=big id=l-phbig>Connecting…</div>
           <div class=small id=l-phsmall></div></div></div>
@@ -357,6 +361,17 @@ const CAMSTATE = {ok:["ok","Monitoring"], connecting:["wait","Connecting…"], o
                   ready:["", "Video ready"]};
 const ALERTS = new Set(["confirmed","possible","unverified"]);
 const evTime = e => (e.wall_time || "").slice(11) || `t=${e.t.toFixed(0)}s`;
+// what happened when, in seconds of the recording: 🟡 checking, ⚪ AI said no, ⚠️ / 🔥 alerts, ✅ closed
+function marks(e){
+  const m = [];
+  if (e.early_t !== null) m.push(["🟡", "checking", e.early_t]);
+  if (e.verdict === "NORMAL" && e.verdict_t !== null) m.push(["⚪", "AI did not confirm", e.verdict_t]);
+  else if (e.verdict && e.verdict_t !== null) m.push([e.verdict === "CONFIRMED" ? "🔥" : "⚠️", e.verdict === "CONFIRMED" ? "fire confirmed" : "possible fire", e.verdict_t]);
+  if (e.retrip_t !== null) m.push(["⚠️", "came back: possible fire", e.retrip_t]);
+  if (e.upgraded_t !== null) m.push(["🔥", "fire confirmed", e.upgraded_t]);
+  if (e.closed_t !== null) m.push(["✅", "closed", e.closed_t]);
+  return m.sort((a, b) => a[2] - b[2]);
+}
 
 async function refresh(){
   try { S = await api("/api/state"); lastOk = Date.now(); } catch(e){ return; }
@@ -395,22 +410,6 @@ function initCamera(){
   if (c.has_password) $("#c-pass").placeholder = "saved (leave empty to keep)";
   if (c.demo){ const note = () => $("#c-demo").hidden = $("#c-url").value.trim() !== c.url; note(); $("#c-url").oninput = note; }
   const msg = (t, ok) => { $("#c-msg").textContent = t; $("#c-msg").className = "msg " + (ok ? "good" : "bad"); };
-  api("/api/videos").then(vids => {   // recordings in fire/data: pick one to test, then Save and press Play
-    if (!vids.length || !$("#c-vid")) return;
-    for (const v of vids) $("#c-vid").add(new Option(`${v.name} (${v.mb} MB)`, v.path));
-    $("#c-vid").value = vids.some(v => v.path === $("#c-url").value) ? $("#c-url").value : "";
-    $("#c-vidrow").hidden = false;
-  }).catch(() => {});
-  $("#c-vid").onchange = ev => {
-    const v = ev.target.value;
-    if (!v) return;
-    const prev = $("#c-url").value, wasVideo = [...ev.target.options].some(o => o.value && o.value === prev);
-    $("#c-url").value = v; $("#c-brand").value = "other";
-    if (!$("#c-name").value.trim() || wasVideo || c.demo) $("#c-name").value = ev.target.selectedOptions[0].text.replace(/ \(.*$/, "");
-    $("#c-url").dispatchEvent(new Event("input"));
-    msg("Video chosen: Save, then press Play on the Live page", true);
-  };
-  $("#c-url").addEventListener("input", () => { if ($("#c-vid").value && $("#c-url").value !== $("#c-vid").value) $("#c-vid").value = ""; });
   $("#c-test").onclick = async () => {
     $("#c-test").disabled = true; msg("Connecting to the camera…", true); $("#c-snap").hidden = true;
     $("#c-ph").hidden = false; $("#c-ph").innerHTML = `<span style="display:flex;gap:8px;align-items:center"><span class=spin></span>Connecting…</span>`;
@@ -469,8 +468,34 @@ function initAlerts(){
 
 // --- 4. live + events ---
 let imgOk = false;
+function drawSource(vids){
+  const sel = $("#l-src");
+  if (!sel || !S) return;
+  const cur = S.test_video || "";
+  if (sel.dataset.sig !== JSON.stringify([cur, S.camera.name, vids.length])){
+    sel.dataset.sig = JSON.stringify([cur, S.camera.name, vids.length]);
+    sel.innerHTML = `<option value="">📷 Camera: ${esc(S.camera.name || "not set")}</option>` +
+      `<optgroup label="Test recordings (play from the start)">${vids.map(v =>
+        `<option value="${esc(v.path)}">🎬 ${esc(v.title)}${v.title === v.name ? ` (${mmss(v.duration_s)})` : ""}</option>`).join("")}</optgroup>`;
+    sel.value = cur;
+  }
+  const v = vids.find(x => x.path === cur);
+  $("#l-srcnote").textContent = v ? v.notes : "";
+  $("#l-srcnote").hidden = !v || !v.notes;
+}
+let recordings = [];
 function initLive(){
   const img = $("#l-img");
+  $("#l-src").onchange = async ev => {
+    ev.target.disabled = true;
+    try {
+      await api("/api/source", {video: ev.target.value});
+      await refresh();
+      toast(ev.target.value ? "Test recording selected: press Play" : "Back on the camera");
+    } catch(e){ toast("Could not switch: " + e.message); }
+    ev.target.disabled = false;
+  };
+  api("/api/videos").then(v => { recordings = v; drawSource(v); }).catch(() => {});
   imgOk = false;
   img.onload = () => { imgOk = true; drawVideoState(); };
   img.onerror = () => { imgOk = false; drawVideoState(); setTimeout(() => img.src = "/live.mjpg?" + Date.now(), 3000); };
@@ -560,7 +585,7 @@ const openEv = new Set();
 function drawLive(){
   if (!$("#l-events")) return;
   const st = S.status;
-  drawVideoState(); drawStats(); drawBanner();
+  drawVideoState(); drawStats(); drawBanner(); drawSource(recordings);
   $("#n-events").textContent = st.counters.events; $("#n-alerts").textContent = st.counters.alerts;
   $("#n-dismissed").textContent = st.counters.dismissed;
   const box = $("#l-events");
@@ -585,6 +610,7 @@ function drawLive(){
         <div class=hd><span class="tag ${e.state}">${esc(title)}</span><span class=meta>${esc(e.box.cls)} · ${esc(evTime(e))}</span>
           ${note ? `<div class=note>${esc(note)}</div>` : ""}</div>
       </div>
+      ${S.status.file ? `<div class=marks>${marks(e).map(([i, w, t]) => `<span title="${esc(w)}">${i} <b>${mmss(t)}</b> ${esc(w)}</span>`).join("")}</div>` : ""}
       ${e.reason ? `<div class=reason><div class=rl>${icon("sparkles")}AI reasoning</div><p>“${esc(e.reason)}”</p></div>` : ""}
       ${f.clip || !["checking", "watching"].includes(e.state) ? `<div class=acts>
         ${f.clip ? `<button data-clip=${e.n}>${icon("play")}${openEv.has(e.n) ? "Hide clip" : "Clip"}</button>` : ""}
@@ -596,8 +622,13 @@ function drawLive(){
   }).join("");
 }
 
+const mmss = s => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 function tick(){
-  const c = $("#l-clock"); if (c) c.textContent = new Date().toLocaleTimeString("en-GB");
+  const c = $("#l-clock");
+  if (c && S && S.status.file && S.status.duration_s){          // a recording: position in the video, like the alerts
+    const st = S.status, run = st.state === "ok" ? (Date.now() - lastOk) / 1000 : 0;
+    c.textContent = `${mmss(Math.min(st.duration_s, (st.t || 0) + run))} / ${mmss(st.duration_s)}`;
+  } else if (c) c.textContent = new Date().toLocaleTimeString("en-GB");
   const u = $("#l-upd");
   if (u && lastOk){ const s = Math.floor((Date.now() - lastOk) / 1000); u.textContent = s < 1 ? "Updated just now" : `Updated ${s}s ago`; }
 }

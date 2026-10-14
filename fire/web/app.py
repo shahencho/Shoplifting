@@ -18,7 +18,7 @@ from pathlib import Path
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 
-from fire.runtime import FIRE, ROOT, Runtime, camera_url, test_camera
+from fire.runtime import FIRE, ROOT, Runtime, camera_url, recordings_catalog, test_camera, video_duration
 from fire.stream import is_file
 
 WEB = Path(__file__).resolve().parent
@@ -112,7 +112,7 @@ def create_app(rt: Runtime) -> FastAPI:
             cam["has_password"] = True
         cam["demo"] = bool(rt.demo_url) and cam.get("url") == rt.demo_url
         tg = rt.telegram
-        return {"status": rt.status(), "camera": cam, "events": rt.events(),
+        return {"status": rt.status(), "camera": cam, "events": rt.events(), "test_video": rt.test_video,
                 "telegram": {"enabled": tg is not None, "link": tg.link if tg else "",
                              "chats": [{"id": c["id"], "name": c["name"]} for c in tg.chats] if tg else []}}
 
@@ -126,13 +126,39 @@ def create_app(rt: Runtime) -> FastAPI:
             cam["password"] = old["password"]      # empty field = keep the saved password
         return cam
 
+    def _recordings() -> list[dict]:
+        """Test recordings in fire/data: the ones in fire/test_recordings.csv first (in that order, with a title and
+        what to expect), then the rest by file name. The full-size originals (*_orig) are left out."""
+        data = FIRE / "data"
+        files = {f.stem: f for f in data.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXTS} if data.is_dir() else {}
+        catalog = {r["video"]: r for r in recordings_catalog()}
+        order = [k for k in catalog if k in files] + sorted(k for k in files if k not in catalog)
+        out = []
+        for stem in order:
+            f = files[stem]
+            if stem.endswith("_orig"):
+                continue
+            r = catalog.get(stem, {})
+            out.append({"name": stem, "path": f.relative_to(ROOT).as_posix(), "mb": round(f.stat().st_size / 1e6, 1),
+                        "title": r.get("title") or stem, "notes": r.get("notes", ""),
+                        "duration_s": round(video_duration(f), 1)})
+        return out
+
     @app.get("/api/videos", dependencies=[Depends(auth)])
     def videos():
-        """Test recordings in fire/data, as paths the camera URL field accepts (relative to the repo root)."""
-        data = FIRE / "data"
-        files = sorted(f for f in data.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXTS) if data.is_dir() else []
-        return [{"name": f.stem, "path": f.relative_to(ROOT).as_posix(), "mb": round(f.stat().st_size / 1e6, 1)}
-                for f in files]
+        return _recordings()
+
+    @app.post("/api/source", dependencies=[Depends(auth)])
+    def source(body: dict = Body(...)):
+        """Live page picker: a test recording ("video": its path) or the saved camera ("video": ""). A recording
+        waits for Play; the camera starts at once. The saved camera settings are never touched, and the choice
+        is not saved: after a restart the camera is monitored again."""
+        path = str(body.get("video", "")).strip()
+        if path and path not in {v["path"] for v in _recordings()}:
+            raise HTTPException(400, "unknown recording")
+        rt.selected_video = path          # not saved: a restart goes back to the camera
+        rt.start()
+        return {"ok": True}
 
     @app.post("/api/camera/test", dependencies=[Depends(auth)])
     def camera_test(body: dict = Body(...)):

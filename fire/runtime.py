@@ -6,10 +6,12 @@ sent to Qwen or Telegram.
 """
 from __future__ import annotations
 
+import csv
 import json
 import threading
 import time
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
@@ -26,6 +28,34 @@ from fire.verify import AsyncVerifier, NoVerifier, Verifier
 FIRE = Path(__file__).resolve().parent
 ROOT = FIRE.parent
 SETTINGS = FIRE / "state" / "settings.json"
+
+
+@lru_cache(maxsize=64)
+def _duration(path: str, mtime: float) -> float:
+    cap = cv2.VideoCapture(path)
+    n, fps = cap.get(cv2.CAP_PROP_FRAME_COUNT), cap.get(cv2.CAP_PROP_FPS)
+    cap.release()
+    return n / fps if n > 0 and fps > 0 else 0.0
+
+
+def video_duration(path: str | Path) -> float:
+    """Length of a video file in seconds (0 when unknown). Relative paths are relative to the repo root."""
+    p = Path(path.split("#t=")[0]) if isinstance(path, str) else path
+    p = p if p.is_absolute() else ROOT / p
+    return _duration(str(p), p.stat().st_mtime) if p.is_file() else 0.0
+
+
+def recordings_catalog() -> list[dict]:
+    """fire/test_recordings.csv: video (file stem in fire/data), title, notes. Order = the order in the dropdown."""
+    path = FIRE / "test_recordings.csv"
+    if not path.exists():
+        return []
+    with path.open(encoding="utf-8", newline="") as f:
+        return [r for r in csv.DictReader(f) if r.get("video")]
+
+
+def recording_title(stem: str) -> str:
+    return next((r["title"] for r in recordings_catalog() if r["video"] == stem), stem)
 
 
 def camera_url(cam: dict) -> str:
@@ -97,6 +127,7 @@ class Runtime:
         self.source = ""
         self.ready = False                          # a saved video file waiting for Play
         self.name_override: str | None = None       # --name / --source from the command line
+        self.selected_video = ""                    # a test recording picked on the Live page (not saved)
         self.closing = False                        # set on shutdown: ends live-view streams
         self.latest_jpeg: bytes | None = None
         self.started_at: float | None = None
@@ -114,6 +145,13 @@ class Runtime:
     def save(self) -> None:
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS.write_text(json.dumps(self.settings, indent=1), encoding="utf-8")
+
+    @property
+    def test_video(self) -> str:
+        """The test recording selected on the Live page (path relative to the repo root), or "" for the camera.
+        Kept in memory only: after a restart the real camera is monitored again, never a forgotten test video."""
+        tv = self.selected_video
+        return tv if tv and (ROOT / tv).is_file() else ""
 
     @property
     def camera_name(self) -> str:
@@ -134,10 +172,14 @@ class Runtime:
         if source is None:
             cam = self.settings.get("camera")
             self.name_override = None
-            if not cam:
+            if self.test_video:                       # a test recording picked on the Live page replaces the camera
+                source = str(ROOT / self.test_video)
+                self.name_override = recording_title(Path(source).stem)
+            elif not cam:
                 self.log("[runtime] no camera configured yet: open the dashboard and do the setup")
                 return
-            source = camera_url(cam)
+            else:
+                source = camera_url(cam)
             if is_file(source) and not play:
                 self.source, self.stream, self.pipeline, self.ready = source, None, None, True
                 self.log(f"[runtime] video {redact(source)} ready: press Play in the dashboard")
@@ -208,8 +250,10 @@ class Runtime:
         if s is not None and not s.live and s.status == "ended":
             state = "ended"
         evs = p.events if p else []
+        dur = video_duration(self.source) if self.source and is_file(self.source) else 0.0
         return {
             "state": state, "camera": self.camera_name, "source": redact(self.source),
+            "t": p.stats["t"] if p else 0, "duration_s": round(dur, 1),
             "fps": round(s.fps, 1) if s else 0, "reconnects": s.reconnects if s else 0,
             "checks": p.stats["checks"] if p else 0, "detector_ms": p.stats["detector_ms"] if p else 0,
             "qwen": self.cfg["verify"]["model"] if self.use_qwen else "off",

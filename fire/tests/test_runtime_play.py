@@ -58,3 +58,21 @@ def test_timing_line_with_early_note():
     ev = SimpleNamespace(first_seen_t=8.4, early_t=10.0, t=18.4, trigger_time=100.0)
     assert timing(ev, now=101.0, kind="early") == "⏱ YOLO 0:08.4 → note 0:10.0 (+1.6 s) · sent +1.0 s"
     assert timing(ev, now=105.2) == "⏱ YOLO 0:08.4 → note 0:10.0 → alert 0:18.4 (+10.0 s) · sent +5.2 s"
+
+
+def test_selected_test_recording_replaces_the_camera_until_a_restart(rt, tmp_path):
+    (tmp_path / "rec.mp4").write_bytes((tmp_path / "v.mp4").read_bytes())
+    rt.selected_video = "rec.mp4"                           # Live page picker
+    rt.start()
+    st = rt.status()
+    assert st["state"] == "ready" and st["file"] and rt.camera_name == "rec"     # waits for Play, named by its title
+    assert st["duration_s"] == pytest.approx(10, abs=0.5) and st["t"] == 0
+    rt.selected_video = ""                                  # picker: back to the camera
+    rt.start()
+    assert rt.camera_name == "test" and rt.source.endswith("v.mp4")
+
+
+def test_recording_duration_and_catalog_title():
+    assert runtime.video_duration("does_not_exist.mp4") == 0.0
+    assert runtime.recording_title("utaxi_fire_20261013").startswith("Night fire test")
+    assert runtime.recording_title("something_else") == "something_else"

@@ -101,7 +101,7 @@ def test_unlink_endpoint(tmp_path, monkeypatch):
     monkeypatch.setenv("DEMO_USER", "u")
     monkeypatch.setenv("DEMO_PASSWORD", "p")
     tg = FakeTelegram(tmp_path / "telegram.json", chats(1, 2))
-    rt = SimpleNamespace(telegram=tg, settings={}, status=lambda: {}, events=lambda: [], demo_url="")
+    rt = SimpleNamespace(telegram=tg, settings={}, status=lambda: {}, events=lambda: [], demo_url="", test_video="")
     c = TestClient(web.create_app(rt))
     assert c.post("/api/telegram/unlink", json={"id": 1}).status_code == 401      # login first
     c.post("/api/login", json={"user": "u", "password": "p"})
@@ -128,3 +128,32 @@ def test_alert_buttons_store_the_feedback(tmp_path):
     tg._on_button({"id": "q1", "data": "fb:1.1791919521:false", "message": {"chat": {"id": 1}, "message_id": 7}})
     assert got == [("1.1791919521", "false")]
     assert ("answerCallbackQuery", None) in tg.calls and ("editMessageReplyMarkup", 1) in tg.calls
+
+
+def test_recordings_list_and_source_picker(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import fire.web.app as web
+
+    data = tmp_path / "fire" / "data"
+    data.mkdir(parents=True)
+    for n in ("a.mp4", "b_orig.mp4", "c.mp4", "notes.txt"):
+        (data / n).write_bytes(b"x")
+    monkeypatch.setattr(web, "SESSIONS", tmp_path / "sessions.json")
+    monkeypatch.setattr(web, "FIRE", tmp_path / "fire")
+    monkeypatch.setattr(web, "ROOT", tmp_path)
+    monkeypatch.setattr(web, "recordings_catalog", lambda: [{"video": "c", "title": "C test (1:00)", "notes": "expect X"}])
+    monkeypatch.setenv("DEMO_USER", "u")
+    monkeypatch.setenv("DEMO_PASSWORD", "p")
+    started = []
+    rt = SimpleNamespace(telegram=None, settings={}, status=lambda: {}, events=lambda: [], demo_url="",
+                         selected_video="", test_video="", start=lambda: started.append(rt.selected_video))
+    c = TestClient(web.create_app(rt))
+    c.post("/api/login", json={"user": "u", "password": "p"})
+    vids = c.get("/api/videos").json()
+    assert [v["name"] for v in vids] == ["c", "a"]                       # catalog first, then the rest; *_orig hidden
+    assert vids[0]["title"] == "C test (1:00)" and vids[0]["notes"] == "expect X" and vids[1]["title"] == "a"
+    assert c.post("/api/source", json={"video": "fire/data/nope.mp4"}).status_code == 400
+    assert c.post("/api/source", json={"video": "fire/data/c.mp4"}).json() == {"ok": True}
+    assert started == ["fire/data/c.mp4"]
+    assert c.post("/api/source", json={"video": ""}).json() == {"ok": True} and started[-1] == ""   # back to the camera

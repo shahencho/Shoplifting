@@ -458,6 +458,19 @@ real Qwen, thinking off: before ~4 notes + several "all clear" in 6 min; now 1 s
 re-trip), 2 calls. The remaining ⚠️ is the price of the "comes back" rule, once per such spot and incident. If it is
 too noisy: require Qwen's answer before the first re-trip ⚠️ (~3 s later; the fire clip would still alert).
 
+### Playing the test recordings in the browser
+
+Live page → **Source** dropdown (above the video): "📷 Camera: Utaxi" or a test recording. Pick **"Night fire test:
+burning bag (2:31)"** → press **Play video**. The recording plays at camera speed through the same pipeline as the
+camera (the detector checks ~1×/s on this laptop), real Qwen calls and **real Telegram messages**. Each event card
+shows what happened when, in seconds of the recording (🟡 0:39 · ⚪ 0:42 · ⚠️ 1:13 · 🔥 1:34), and the badge on the
+video shows the position (0:39 / 2:31). Qwen is not deterministic, so times can shift by a few seconds.
+
+- The list comes from `fire/data` (gitignored: the files are not on the droplet). Titles and what to expect are in
+  `fire/test_recordings.csv`; recordings not listed there show by file name; `*_orig` files are hidden.
+- Picking a recording **replaces the camera until you pick the camera again**. The choice is not saved: after a
+  restart the real camera is monitored again. The saved camera settings are never changed.
+
 ### Status (2026-10-14)
 
 - Code: commits `c23bfeb` (watched spots, 60 %, thinking off), `2a697c2` (look-alike guard), then the two-step check.
