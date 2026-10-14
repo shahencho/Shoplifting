@@ -1,5 +1,6 @@
 video,title,notes
 utaxi_fire_20261013,Night fire test: burning bag (2:31),"Real fire, night infrared, own camera. Ignition at 0:30. Expect: 🟡 ~0:39, ⚪ ~0:42 (AI says no), ⚠️ ~1:13 (comes back), 🔥 ~1:34"
+utaxi_smoke_day_20261014,Day smoke test: smoke from grass (1:48),"Real smoke, daytime colour, own camera. Smoke starts at 0:30. Expect: detector sees it 0:33, 🟡 ~0:35, fast AI answer fire (~6 s), thinking check fire (~19 s), 🔥 confirmed ~1:02 (your live run: 🟡 17:02:28, 🔥 17:02:54)"
 utaxi_morning_fog_20261014,Morning fog: no fire (6:00),"Real camera, morning fog on a patch of ground, no fire. Expect at most one ⚠️"
 BJ9ng9L1CA0,Indoor fire: smoke then flames (5:16),"Locker room, smoke from equipment at 0:02, flames at 0:14, IR at the end"
 street_car_fire_cctv,Street car fire (0:16),Car burning at night
