@@ -1,0 +1,13 @@
+# Night module ignores (the root .gitignore is not edited, see docs/NIGHT_MODULE_PLAN.md §4)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+models/*.pt
+data/*
+!data/golden_clips.csv
+!data/download_golden.py
+!data/shortlist_ucf_fighting.py
+outputs/
+.env
+state/

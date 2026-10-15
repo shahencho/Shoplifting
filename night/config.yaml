@@ -1,0 +1,18 @@
+# Night watch defaults (docs/NIGHT_MODULE_PLAN.md §7). Starting values, tune on the golden set.
+
+model:
+  weights: night/models/yolo11n.pt       # stock COCO, no custom weights (plan §5)
+  tracker: night/trackers/bytetrack.yaml
+  imgsz: 640
+  conf: 0.25
+  device: cpu
+  min_person_h: 25                       # px: smaller person boxes are dropped (night noise)
+
+checks_per_s: 5                          # detection + tracking runs this often per second of video
+
+stream:
+  max_height: 720          # YouTube / HLS: pick a stream no taller than this
+  buffer_s: 10             # ring buffer for evidence clips
+  buffer_fps: 10
+  max_lag_s: 6             # live: drop the oldest checks if detection falls more than this behind
+  reconnect_backoff_s: [1, 2, 5, 10]

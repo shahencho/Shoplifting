@@ -1,0 +1,10 @@
+# ByteTrack for night watch: Ultralytics defaults except track_buffer.
+# track_buffer is in checks (frames given to the tracker): 50 at 5 checks/s keeps a lost person ~10 s,
+# so a thief hidden behind a car for a few seconds keeps the same id (the loitering timer needs that).
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 50
+match_thresh: 0.8
+fuse_score: True
