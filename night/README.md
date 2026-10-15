@@ -29,8 +29,12 @@ night\.venv\Scripts\python night/data/download_golden.py                        
 night\.venv\Scripts\python night/data/download_golden.py g4 --cookies-from-browser firefox  # YouTube "not a bot" / age check
 ```
 
-Labels: `night/data/golden_clips.csv`. g5 is picked from UCF-Crime Fighting clips with
-`night/data/shortlist_ucf_fighting.py` (put `Fighting*.mp4` in `night/data/ucf_fighting/` first).
+Labels: `night/data/golden_clips.csv`. g5 is picked from UCF-Crime Fighting clips:
+
+```powershell
+night\.venv\Scripts\python night/data/download_ucf_fighting.py          # -> night/data/ucf_fighting/, max 1000 MB (--budget-mb)
+night\.venv\Scripts\python night/data/shortlist_ucf_fighting.py         # ranks them, -> night/data/ucf_shortlist/
+```
 
 ## Run
 
