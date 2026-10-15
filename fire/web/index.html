@@ -380,7 +380,7 @@ async function refresh(){
   $("#hdrstate").innerHTML = `<span class="dot ${cls === "ok" ? "pulse" : ""}"></span>${txt}`;
   const c = S.camera || {};
   $("#hdrcam").textContent = st.camera && st.state !== "not_configured" ? st.camera : "";
-  $("#hdrsrc").textContent = c.ip ? `${c.brand || ""} · ${c.ip}` : "";
+  $("#hdrsrc").textContent = S.test_video ? "test recording" : c.ip ? `${c.brand || ""} · ${c.ip}` : "";
   $("#hdrdemo").hidden = !st.demo;
   if (screen === "live") drawLive();
   if (screen === "alerts") drawLinked();
@@ -507,7 +507,7 @@ function drawVideoState(){
   const st = S.status, off = st.state === "offline";
   $("#l-video").classList.toggle("bad", off);
   $("#l-badge").className = "badge " + (st.state === "ok" ? "live" : off ? "off" : "");
-  $("#l-badge").innerHTML = st.state === "ok" ? `<span class="dot pulse"></span>LIVE` : off ? "OFFLINE" : esc((CAMSTATE[st.state] || ["", st.state])[1]);
+  $("#l-badge").innerHTML = st.state === "ok" ? (st.file ? `<span class="dot pulse"></span>PLAYING` : `<span class="dot pulse"></span>LIVE`) : off ? "OFFLINE" : esc((CAMSTATE[st.state] || ["", st.state])[1]);
   $("#l-cam").textContent = st.camera || "";
   $("#l-cam").hidden = !st.camera;
   const ph = $("#l-ph");
