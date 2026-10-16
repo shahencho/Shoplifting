@@ -129,9 +129,12 @@ Detection is cached for 12 of 15; the run was stopped. Cut-check output: `night/
 1. ✅ done: all 15 stealing candidates cached (`night/outputs/eval/20261016_192659_stealcands/report.md`).
    Was: `night\.venv\Scripts\python -m night.eval_offline night/data/ucf_stealing/*.mp4 --tag stealcands`
    (finishes the 3 uncached clips), same for `night/data/ucf_fighting/*.mp4` (already cached).
-2. Build one review page (preview frames + what the rules saw + "person visible at the car?" per clip) and ask
-   Shahen to approve ≥ 3 per rule. Add approved clips to `night/data/golden/` + `golden_clips.csv`
-   (id, source, time range if trimmed, expected rule). Delete unpicked candidates.
+2. ✅ Review page published (private): https://claude.ai/artifact/AopApTZ7QP7m43htYkQQbY. Shahen's choices are in
+   its db, collection `decisions`, one doc per clip id (`Fighting021`, `Stealing026`...): `uses` (loitering / crowd
+   / fight), `reject`, `visible` (yes / partly / no), `from` / `to` (trim), `note`. Read them with the ArtifactData
+   tool (`list`, collection `decisions`). Frames came from the rules replay `night/outputs/eval/20261016_201840_review`.
+   **Next:** once ≥ 3 per rule are approved, add them to `night/data/golden/` + `golden_clips.csv` (id, source,
+   time range if trimmed, expected rule) and delete rejected candidates (disk is tight).
 3. ✅ step 3 built (§2b). Next for it: run `eval_offline --qwen` on the approved clips once they exist, tune
    the prompts on misses / false alarms.
 4. Then test the movement-based escalation on the fight clips; build it only if the fight clearly stands out.
