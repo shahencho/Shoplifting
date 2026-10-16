@@ -4,11 +4,35 @@ model:
   weights: night/models/yolo11n.pt       # stock COCO, no custom weights (plan §5)
   tracker: night/trackers/bytetrack.yaml
   imgsz: 640
-  conf: 0.25
+  conf: 0.1                              # into ByteTrack: low scores only extend existing tracks (dark frames); new tracks need >= 0.25
   device: cpu
   min_person_h: 25                       # px: smaller person boxes are dropped (night noise)
 
 checks_per_s: 5                          # detection + tracking runs this often per second of video
+
+# Rules (plan §7). Distances are in person heights (h), so they work at any distance from the camera.
+rules:
+  zone: null                             # polygon [[x, y], ...] in 0-1 of the frame; null = whole frame
+  schedule: {enabled: true, start: "22:00", end: "06:00"}   # live only; offline tests ignore it
+  cooldown_s: 120                        # per track / car / group (intrusion, crowd, escalation: per camera)
+  # car box that stays put for min_s (centre within max_drift x its height) = parked. Plan says ~30 s; shorter so
+  # clips that start with cars already parked work
+  parked: {min_s: 5, max_drift: 0.15, iou: 0.4, forget_s: 60}
+  intrusion: {enabled: true, min_s: 3, max_gap_s: 2}
+  # near = foot point in the car box x near_scale. One track: min_near_s in total, or min_visit_s at each of
+  # min_cars cars. Any ids near one car: slot_any_person_s (ids switch behind cars)
+  loitering: {enabled: true, near_scale: 1.3, min_near_s: 20, min_cars: 2, min_visit_s: 3, slot_any_person_s: 20,
+              forget_s: 30}
+  # linked if foot points < link x height apart; >= min_group (min_group_low_res below low_res_below_h px) in
+  # >= min_ratio of the checks over min_s, same area (same_area x height)
+  crowd: {enabled: true, min_group: 5, min_group_low_res: 4, low_res_below_h: 400, link: 1.5, min_s: 20,
+          min_ratio: 0.7, same_area: 3.0}
+  # >= min_people tracks faster than max(min_speed, spike_factor x scene median) h/s within within_s, in or near a
+  # group of >= group_min seen in the last group_recent_s. Ids younger than min_track_age_s / faster than max_speed
+  # (tracker jumps; a sprint is ~4.5 h/s) are ignored
+  escalation: {enabled: true, group_min: 4, group_recent_s: 10, spike_factor: 3, min_speed: 1.0, max_speed: 6,
+               min_people: 2, within_s: 3, min_track_age_s: 1, min_dt: 0.4, near_group: 2.0, median_window_s: 30,
+               median_floor: 0.3}
 
 stream:
   max_height: 720          # YouTube / HLS: pick a stream no taller than this

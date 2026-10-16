@@ -6,8 +6,18 @@ Separate from the theft and fire solutions: own venv, config, data and outputs. 
 camera -> YOLO11n person + car + ByteTrack (5 checks/s) -> rules (intrusion, loitering, crowd, escalation) -> Qwen -> Telegram + dashboard
 ```
 
-**Status: step 0** (plan §10): boxes and track ids on a file or stream. Rules come in step 2, Qwen / Telegram / dashboard in step 3.
-`stream.py`, `evidence.py`, `verify.py` and `alerts/` are copied from `fire/` (only imports and paths changed so far).
+**Status: step 2** (plan §10): boxes, track ids and the four rules (alerts printed and drawn). Qwen / Telegram /
+dashboard come in step 3: `verify.py` and `alerts/` are copied from `fire/` but not used yet.
+
+| Rule | File | Fires when (defaults in `night/config.yaml` → `rules`) |
+|---|---|---|
+| Intrusion | `rules/intrusion.py` | a person in the zone for 3 s (live: only 22:00-06:00) |
+| Loitering near cars | `rules/loitering.py` | one track near parked cars 20 s in total, or 3 s at each of 2 cars; or any ids near one car 20 s |
+| Crowd gathering | `rules/crowd.py` | >= 5 people (4 below 400 px frame height) within 1.5 person heights, 70 % of 20 s |
+| Escalation | `rules/escalation.py` | >= 2 people in / near a group of >= 4 suddenly faster than 3x the scene median (>= 1 h/s) |
+
+Parked cars (`rules/parked.py`) are tracked by position, not track id. Distances are in person heights.
+Cooldown 2 min per track / car (intrusion, crowd, escalation: per camera).
 
 All commands run from the **repo root**.
 
@@ -46,6 +56,18 @@ night\.venv\Scripts\python -m night.run_live --source "rtsp://user:pass@192.168.
 
 `--fast`: files as fast as possible (default: camera speed, skipping checks when behind). `--no-show`: no window
 (`q` / Esc closes it). `--save`: annotated video to `night/outputs/live/`.
+
+## Offline test (golden set)
+
+```powershell
+night\.venv\Scripts\python -m night.eval_offline                       # every clip in night/data/golden/
+night\.venv\Scripts\python -m night.eval_offline night/data/golden/g2_grandview_lot_breakin.mp4 --video
+```
+
+Detection runs once per clip (cached in `night/outputs/eval/cache/`); changing `rules` in the config replays in
+seconds. `night/outputs/eval/<time>/report.md`: per clip expected rule, CAUGHT / MISS / LATE, first alert per
+rule and every alert; `--video` adds an annotated video (people with near-car time and speed, parked cars "P<id>"
+with people-near time, the biggest group, alerts).
 
 ## Tests
 

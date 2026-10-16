@@ -1,4 +1,5 @@
-"""Night watch entry point. Step 0 (plan §10): camera / file -> YOLO11n person + car -> ByteTrack, boxes with ids.
+"""Night watch entry point. Step 2 (plan §10): camera / file -> YOLO11n person + car -> ByteTrack -> rules,
+alerts printed and drawn (no Qwen / Telegram yet).
 
 Usage (from the repo root, with the night venv):
     night\\.venv\\Scripts\\python -m night.run_live --source night/data/golden/g1_markham_car_doors.mp4
@@ -7,7 +8,7 @@ Usage (from the repo root, with the night venv):
 
 --source: a video file (played at camera speed unless --fast; "x.mp4#t=1:30" starts later), any stream URL or a
           YouTube link. --no-show: no window (console only). --save: annotated video to night/outputs/live/.
-Rules, Qwen, Telegram and the dashboard come in steps 2-3.
+Live sources follow the rules' schedule (config rules.schedule); files ignore it. Qwen, Telegram, dashboard: step 3.
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ def main() -> None:
 
     from night.detect_track import DetectTrack
     from night.evidence import draw_boxes, video_writer
+    from night.rules import Rules
     from night.stream import Stream, is_file, split_start
 
     cfg = load_config(Path(args.config))
@@ -51,19 +53,28 @@ def main() -> None:
     name = Path(split_start(args.source)[0]).stem if is_file(args.source) else "camera"
     checks = cfg["checks_per_s"]
 
-    writer, out_path = None, None
+    writer, out_path, rules, alerts = None, None, None, []
     seen: dict[str, set[int]] = {}                   # class -> track ids seen so far
     n, t_wall, last_print = 0, time.monotonic(), -1e9
-    print(f"[night] {args.source}  model {m['weights']} @ {m['imgsz']}  {checks} checks/s", flush=True)
+    print(f"[night] {args.source}  model {m['weights']} @ {m['imgsz']}  {checks} checks/s"
+          + ("  (file: schedule ignored)" if stream.live is False else ""), flush=True)
     try:
         for idx, t, frame in stream.frames(checks_per_s=checks):
             boxes = det.step(frame)
             n += 1
+            if rules is None:      # files: schedule ignored, like the offline tests
+                rules = Rules(cfg, (frame.shape[1], frame.shape[0]), use_schedule=stream.live)
+            for h in rules.update(t, boxes):
+                alerts.append(h)
+                print(f"[{t:7.1f} s] ALERT {h.rule}: {h.detail}", flush=True)
             for b in boxes:
                 if b.tid is not None:
                     seen.setdefault(b.cls, set()).add(b.tid)
             img = draw_boxes(frame, boxes)
             cv2.putText(img, f"{t:6.1f} s", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+            for i, h in enumerate([h for h in alerts if t - h.t < 5][-3:]):
+                cv2.putText(img, f"ALERT {h.rule}: {h.detail}"[:90], (8, 48 + 22 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                            (0, 0, 255), 2, cv2.LINE_AA)
             if args.save:
                 if writer is None:
                     out_dir = NIGHT / "outputs" / "live"
@@ -91,6 +102,7 @@ def main() -> None:
 
     print(f"\nChecks: {n}  skipped (behind camera speed): {stream.dropped}  "
           + "  ".join(f"{c} ids: {len(ids)}" for c, ids in sorted(seen.items())))
+    print(f"Alerts: {len(alerts)}  " + "  ".join(f"{h.rule} {h.t:.0f}s" for h in alerts))
     if out_path:
         print(f"Saved: {out_path.relative_to(ROOT)}")
 

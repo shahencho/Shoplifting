@@ -3,4 +3,4 @@ g1,markham_car_doors,https://www.youtube.com/shorts/ycSqBFlarTk,loitering_near_c
 g2,grandview_lot_breakin,https://www.youtube.com/watch?v=LNA3EOR2W6c,loitering_near_cars,alert,,Apartment lot break-in. Approved.
 g3,winnipeg_dealership_wheels,https://www.facebook.com/IAmTaiBoogie/videos/1349420495144733/,loitering_near_cars,alert,106,"Night, 2 people take wheels off SUV. Alert must fire BEFORE police arrive; 106 s = 10-min time jump at 1:46, i.e. while thieves are still working. Adjust after review. Approved."
 g4,manchester_urmston_brawl,https://www.youtube.com/watch?v=NvYo6CS_i_A,crowd_escalation,alert,,"Police CCTV street brawl. LOW QUALITY: stress test, a miss here is informative, not a blocker. Approved."
-g5,TBD,,crowd_gathering,alert,,"Pending: Baltimore (1kHA3W0S-X0) not yet reviewed, or a UCF-Crime Fighting clip showing the group forming first."
+g5,ucf_fighting027,,crowd_escalation,alert,,"UCF-Crime Fighting027 (local file, from night/data/ucf_fighting/): night street, a group builds up, fight ~80 s. Picked 2026-10-16 (outdoor, group before fight)."
