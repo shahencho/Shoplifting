@@ -6,8 +6,14 @@ Separate from the theft and fire solutions: own venv, config, data and outputs. 
 camera -> YOLO11n person + car + ByteTrack (5 checks/s) -> rules (intrusion, loitering, crowd, escalation) -> Qwen -> Telegram + dashboard
 ```
 
-**Status: step 2** (plan §10): boxes, track ids and the four rules (alerts printed and drawn). Qwen / Telegram /
-dashboard come in step 3: `verify.py` and `alerts/` are copied from `fire/` but not used yet.
+**Status: step 3** (plan §10): the four rules, Qwen check of every hit, Telegram alerts and the dashboard.
+
+Every hit -> evidence (snapshot, crop, clip) -> Qwen (`qwen/qwen3.6-plus`, same as fire): 5 frames over the rule's
+window + a crop with 20 % padding, one prompt per rule in `night/prompts/`, reason in Armenian. Fast answer first
+(thinking off); a CONFIRMED / UNCERTAIN is asked once more with thinking before anything is sent.
+CONFIRMED -> Telegram "🚨 Suspicious", UNCERTAIN / timeout / error -> "⚠️ Possible, please check", NORMAL ->
+dashboard only. Hits of one check on the same person are one event (most specific rule wins).
+Code: `pipeline.py` (flow), `events.py` (states), `verify.py`, `alerts/telegram.py`, `runtime.py` + `web/` (dashboard).
 
 | Rule | File | Fires when (defaults in `night/config.yaml` → `rules`) |
 |---|---|---|
@@ -48,26 +54,35 @@ night\.venv\Scripts\python night/data/shortlist_ucf_fighting.py         # ranks 
 
 ## Run
 
+Secrets in `night/.env` (gitignored): `VLM_API_URL`, `VLM_API_KEY`, `TELEGRAM_BOT_TOKEN`, `DEMO_USER`, `DEMO_PASSWORD`.
+For the demo these are fire's (same bot, same Qwen key): **don't run `fire.run_live` with the same bot at the same
+time** (only one process can poll a bot). Linked chats: `night/state/telegram.json`.
+
 ```powershell
-night\.venv\Scripts\python -m night.run_live --source night/data/golden/g1_markham_car_doors.mp4
-night\.venv\Scripts\python -m night.run_live --source night/data/golden/g3_winnipeg_dealership_wheels.mp4 --fast --no-show --save
-night\.venv\Scripts\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102"
+night\.venv\Scripts\python -m night.run_live                       # dashboard http://localhost:8001, camera from Settings
+night\.venv\Scripts\python -m night.run_live --source night/data/golden/g2_grandview_lot_breakin.mp4 --fast
+night\.venv\Scripts\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102" --no-web
 ```
 
-`--fast`: files as fast as possible (default: camera speed, skipping checks when behind). `--no-show`: no window
-(`q` / Esc closes it). `--save`: annotated video to `night/outputs/live/`.
+`--fast`: files as fast as possible (default: camera speed, skipping checks when behind; on this laptop that drops
+checks and can break the rules). `--no-web`: console only. `--no-qwen` (or `NIGHT_QWEN=off` in `night/.env`): every
+hit is an unverified alert. Cameras follow the schedule (22:00-06:00); files ignore it.
+Output: `night/outputs/live/<camera>_<time>/events/E001/` (snapshot, crop, clip, event.json) + `events.jsonl`.
 
 ## Offline test (golden set)
 
 ```powershell
 night\.venv\Scripts\python -m night.eval_offline                       # every clip in night/data/golden/
 night\.venv\Scripts\python -m night.eval_offline night/data/golden/g2_grandview_lot_breakin.mp4 --video
+night\.venv\Scripts\python -m night.eval_offline --qwen                # + Qwen on every hit -> qwen.md (API cost ~$0.005/hit)
 ```
 
 Detection runs once per clip (cached in `night/outputs/eval/cache/`); changing `rules` in the config replays in
 seconds. `night/outputs/eval/<time>/report.md`: per clip expected rule, CAUGHT / MISS / LATE, first alert per
 rule and every alert; `--video` adds an annotated video (people with near-car time and speed, parked cars "P<id>"
-with people-near time, the biggest group, alerts).
+with people-near time, the biggest group, alerts). `--qwen` replays each clip through the full pipeline with the
+cached detections (Qwen latency replayed in video time) and writes `qwen.md` (fast + final verdict, state, sent,
+latency, cost, reason) and the evidence per event; `--telegram` also sends the alerts.
 
 ## Tests
 

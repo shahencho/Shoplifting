@@ -1,24 +1,30 @@
-"""Night watch entry point. Step 2 (plan §10): camera / file -> YOLO11n person + car -> ByteTrack -> rules,
-alerts printed and drawn (no Qwen / Telegram yet).
+"""Night watch entry point (plan §10 step 3): camera -> YOLO11n + ByteTrack -> rules -> Qwen -> Telegram, with the
+dashboard. Adapted from fire/run_live.py.
 
 Usage (from the repo root, with the night venv):
-    night\\.venv\\Scripts\\python -m night.run_live --source night/data/golden/g1_markham_car_doors.mp4
-    night\\.venv\\Scripts\\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102"
-    night\\.venv\\Scripts\\python -m night.run_live --source "https://www.youtube.com/watch?v=BQY5LAmDEVM"
+    night\\.venv\\Scripts\\python -m night.run_live                       # dashboard on :8001, camera from the setup screens
+    night\\.venv\\Scripts\\python -m night.run_live --source night/data/golden/g2_grandview_lot_breakin.mp4
+    night\\.venv\\Scripts\\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102" --no-web
 
 --source: a video file (played at camera speed unless --fast; "x.mp4#t=1:30" starts later), any stream URL or a
-          YouTube link. --no-show: no window (console only). --save: annotated video to night/outputs/live/.
-Live sources follow the rules' schedule (config rules.schedule); files ignore it. Qwen, Telegram, dashboard: step 3.
+          YouTube link. Without it the camera saved in the dashboard setup is used.
+--no-web: console only; --no-qwen: every hit is an unverified alert (no API calls).
+Live sources follow the rules' schedule (config rules.schedule, 22:00-06:00); files ignore it.
+Secrets in night/.env: VLM_API_KEY, TELEGRAM_BOT_TOKEN, DEMO_USER / DEMO_PASSWORD. NIGHT_QWEN=off works like --no-qwen.
+The demo shares fire's Telegram bot: don't run fire.run_live with the same token at the same time (only one
+process can poll a bot).
+Output: night/outputs/live/<camera>_<time>/events/E001/ (snapshot, crop, clip, event.json) + events.jsonl
 """
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 import time
-from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 
 NIGHT = Path(__file__).resolve().parent
 ROOT = NIGHT.parent
@@ -28,83 +34,84 @@ def load_config(path: Path) -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def qwen_enabled(no_qwen_flag: bool) -> bool:
+    """Qwen runs unless --no-qwen is given or night/.env says NIGHT_QWEN=off."""
+    return not no_qwen_flag and os.getenv("NIGHT_QWEN", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")     # Qwen's Armenian reasons on a cp1252 console
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", required=True, help="video file, stream URL or YouTube link")
+    ap.add_argument("--source", help="video file, stream URL or YouTube link (default: the saved camera)")
+    ap.add_argument("--name", help="camera name shown in alerts (default: from the source)")
     ap.add_argument("--config", default=str(NIGHT / "config.yaml"))
-    ap.add_argument("--no-show", action="store_true", help="no window, console only")
-    ap.add_argument("--save", action="store_true", help="write the annotated video to night/outputs/live/")
+    ap.add_argument("--no-web", action="store_true", help="console only, no dashboard")
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8001)
+    ap.add_argument("--no-qwen", action="store_true", help="skip Qwen: every hit is an unverified alert")
     ap.add_argument("--fast", action="store_true", help="files: process as fast as possible instead of camera speed")
     args = ap.parse_args()
 
-    import cv2
-
-    from night.detect_track import DetectTrack
-    from night.evidence import draw_boxes, video_writer
-    from night.rules import Rules
-    from night.stream import Stream, is_file, split_start
+    load_dotenv(NIGHT / ".env")
+    use_qwen = qwen_enabled(args.no_qwen)
+    from night.alerts.telegram import from_env
+    from night.runtime import Runtime
+    from night.stream import is_file, split_start
 
     cfg = load_config(Path(args.config))
-    m, s = cfg["model"], cfg["stream"]
-    det = DetectTrack(str(ROOT / m["weights"]), str(ROOT / m["tracker"]), conf=m["conf"], imgsz=m["imgsz"],
-                      device=m["device"], min_person_h=m["min_person_h"])
-    stream = Stream(args.source, max_height=s["max_height"], buffer_s=s["buffer_s"], buffer_fps=s["buffer_fps"],
-                    reconnect_backoff_s=s["reconnect_backoff_s"], realtime=not args.fast, max_lag_s=s["max_lag_s"])
-    name = Path(split_start(args.source)[0]).stem if is_file(args.source) else "camera"
-    checks = cfg["checks_per_s"]
+    source, name = args.source, args.name
+    if source and is_file(source):
+        name = name or Path(split_start(source)[0]).stem
+    elif source:
+        name = name or "camera"
 
-    writer, out_path, rules, alerts = None, None, None, []
-    seen: dict[str, set[int]] = {}                   # class -> track ids seen so far
-    n, t_wall, last_print = 0, time.monotonic(), -1e9
-    print(f"[night] {args.source}  model {m['weights']} @ {m['imgsz']}  {checks} checks/s"
-          + ("  (file: schedule ignored)" if stream.live is False else ""), flush=True)
-    try:
-        for idx, t, frame in stream.frames(checks_per_s=checks):
-            boxes = det.step(frame)
-            n += 1
-            if rules is None:      # files: schedule ignored, like the offline tests
-                rules = Rules(cfg, (frame.shape[1], frame.shape[0]), use_schedule=stream.live)
-            for h in rules.update(t, boxes):
-                alerts.append(h)
-                print(f"[{t:7.1f} s] ALERT {h.rule}: {h.detail}", flush=True)
-            for b in boxes:
-                if b.tid is not None:
-                    seen.setdefault(b.cls, set()).add(b.tid)
-            img = draw_boxes(frame, boxes)
-            cv2.putText(img, f"{t:6.1f} s", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
-            for i, h in enumerate([h for h in alerts if t - h.t < 5][-3:]):
-                cv2.putText(img, f"ALERT {h.rule}: {h.detail}"[:90], (8, 48 + 22 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
-                            (0, 0, 255), 2, cv2.LINE_AA)
-            if args.save:
-                if writer is None:
-                    out_dir = NIGHT / "outputs" / "live"
-                    out_dir.mkdir(parents=True, exist_ok=True)
-                    out_path = out_dir / f"{name}_{datetime.now():%Y%m%d_%H%M%S}.mp4"
-                    writer = video_writer(out_path, checks, (img.shape[1], img.shape[0]))
-                writer.write(img)
-            if not args.no_show:
-                cv2.imshow("night watch", img)
-                if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
-                    break
-            if t - last_print >= 5:
-                now = Counter(b.cls for b in boxes)
-                print(f"[{t:7.1f} s] now: " + (", ".join(f"{c} {k}" for c, k in sorted(now.items())) or "nothing")
-                      + f"  | {n / (time.monotonic() - t_wall):.1f} checks/s", flush=True)
-                last_print = t
-    except KeyboardInterrupt:
-        pass
-    finally:
-        stream.close()
-        if writer is not None:
-            writer.release()
-        if not args.no_show:
-            cv2.destroyAllWindows()
+    rt = Runtime(cfg, use_qwen=use_qwen, realtime_files=not args.fast)
+    rt.name_override = name
+    rt.telegram = from_env(cfg, camera=lambda: rt.camera_name)
+    if rt.telegram:
+        rt.notifier = rt.telegram
+        rt.telegram.on_feedback = rt.feedback_uid       # [Real] / [False alarm] under an alert
+        rt.telegram.start_linking()
+        print(f"[telegram] bot {rt.telegram.link}  linked: {[c['name'] for c in rt.telegram.chats] or 'nobody yet'}")
+    sc = cfg["rules"].get("schedule") or {}
+    print(f"Qwen: {cfg['verify']['model'] if use_qwen else 'off'} (timeout {cfg['verify']['timeout_s']} s)  rules: "
+          + ", ".join(f"{k} {'on' if v else 'off'}" for k, v in rt.enabled.items())
+          + (f"  schedule (cameras): {sc['start']}-{sc['end']}" if sc.get("enabled", True) else "  schedule off"))
+    rt.start(source)
 
-    print(f"\nChecks: {n}  skipped (behind camera speed): {stream.dropped}  "
-          + "  ".join(f"{c} ids: {len(ids)}" for c, ids in sorted(seen.items())))
-    print(f"Alerts: {len(alerts)}  " + "  ".join(f"{h.rule} {h.t:.0f}s" for h in alerts))
-    if out_path:
-        print(f"Saved: {out_path.relative_to(ROOT)}")
+    if args.no_web:
+        try:
+            while rt.running:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+        rt.stop()
+    else:
+        import uvicorn
+
+        from night.web.app import create_app
+
+        class Server(uvicorn.Server):
+            def handle_exit(self, sig, frame):
+                rt.closing = True               # ends live-view streams at Ctrl+C, before uvicorn waits for them
+                super().handle_exit(sig, frame)
+
+        print(f"Dashboard: http://localhost:{args.port}  (same network: http://<this-computer-ip>:{args.port})")
+        try:
+            Server(uvicorn.Config(create_app(rt), host=args.host, port=args.port, log_level="warning",
+                                  timeout_graceful_shutdown=2)).run()
+        except KeyboardInterrupt:
+            pass
+        rt.closing = True
+        print("\nStopping...", flush=True)
+        rt.stop()
+
+    if rt.telegram:
+        rt.telegram.flush(timeout=10)          # finish an alert being sent, but don't hang
+    if rt.pipeline:
+        evs = rt.pipeline.events
+        print(f"\nEvents: {len(evs)}  " + "  ".join(f"E{e.n} {e.rule} t={e.t:.0f}s {e.state}" for e in evs))
+        print(f"Saved: {rt.out_dir.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

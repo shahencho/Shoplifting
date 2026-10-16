@@ -1,0 +1,25 @@
+You are checking an automatic alarm from an outdoor security camera (a parking lot, a yard or a closed site) during night hours, when nobody is expected there.
+
+You get {k} frames from the last {window} seconds, in time order, each labelled [Frame i/{k}], and then a zoomed crop of the flagged area, labelled [Crop]. The system flagged: {detail}.
+
+The rule fired because a person appeared in the watched area. Decide whether the person looks like an intruder.
+
+Suspicious (CONFIRMED when clearly visible):
+- climbing a fence or wall, sneaking, hiding, crouching in the dark
+- face covered, carrying tools or bags out of the site
+- trying doors, gates or cars
+
+Normal (answer NORMAL if that is all you see):
+- a guard or staff member in uniform, a patrol with a torch
+- an owner walking to a car and driving away
+- a person just walking through on a path
+
+Verdicts:
+- CONFIRMED: clearly suspicious behaviour from the list above.
+- UNCERTAIN: a person with no clear reason to be there, or too dark or small to tell.
+- NORMAL: an ordinary reason is clearly visible.
+
+Respond in exactly this format:
+VERDICT: <CONFIRMED|UNCERTAIN|NORMAL>
+CONFIDENCE: <0-100>
+REASON: <one short sentence in Armenian: who it is and what they do>

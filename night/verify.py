@@ -1,4 +1,5 @@
-"""Qwen verification of a night-watch alarm. Copied from fire/verify.py (originally src/vlm.py); prompts per anomaly come in step 3.
+"""Qwen verification of a night-watch alarm. Copied from fire/verify.py (originally src/vlm.py); one prompt per rule
+in night/prompts/<rule>.txt (plan §7), the reason comes back in Armenian.
 
 Never raises: a timeout gives verdict TIMEOUT, any other failure ERROR. Both are treated as UNCERTAIN
 by the event logic ("Possible, not verified").
@@ -53,8 +54,7 @@ def parse_response(text: str) -> tuple[str, int, str]:
 class Verifier:
     def __init__(self, model: str, *, base_url: str | None = None, api_key: str | None = None,
                  timeout_s: float = 180, max_tokens: int = 8000, temperature: float = 0.0,
-                 window_s: float = 3, prompt_path: Path = NIGHT / "prompts" / "loitering.txt",
-                 reasoning: str | None = None):
+                 prompts_dir: Path = NIGHT / "prompts", reasoning: str | None = None):
         base_url = base_url or os.getenv("VLM_API_URL", "https://openrouter.ai/api/v1")
         api_key = api_key or os.getenv("VLM_API_KEY", "")
         if not api_key or not model:
@@ -64,16 +64,18 @@ class Verifier:
         self.timeout_s = timeout_s
         self.max_tokens = max_tokens
         self.temperature = temperature
-        self.window_s = window_s
-        self.prompt = prompt_path.read_text(encoding="utf-8")
+        self.prompts = {p.stem: p.read_text(encoding="utf-8") for p in prompts_dir.glob("*.txt")}
         # OpenRouter reasoning effort: none (thinking off) / minimal / low / medium / high; None = the model's default
         self.reasoning = reasoning
 
-    def classify(self, frames: list[bytes], crop: bytes | None, cls: str, thinking: bool = False) -> Verdict:
+    def prompt(self, rule: str, k: int, window_s: float, detail: str) -> str:
+        return self.prompts[rule].format(k=k, window=f"{window_s:.0f}", detail=detail)
+
+    def classify(self, frames: list[bytes], crop: bytes | None, ask: "Ask", thinking: bool = False) -> Verdict:
         """thinking=True: this call uses the model's default thinking (the second, slow check of a positive answer)."""
         reasoning = None if thinking else self.reasoning
         k = len(frames)
-        content: list[dict] = [{"type": "text", "text": self.prompt.format(k=k, window=self.window_s, cls=cls)}]
+        content: list[dict] = [{"type": "text", "text": self.prompt(ask.rule, k, ask.window_s, ask.detail)}]
         for i, jpg in enumerate(frames, 1):
             content += [{"type": "text", "text": f"[Frame {i}/{k}]"}, _image(jpg)]
         if crop:
@@ -110,6 +112,14 @@ class Verifier:
                            getattr(details, "reasoning_tokens", 0) or 0, float(getattr(u, "cost", 0) or 0))
 
 
+@dataclass
+class Ask:
+    """What the prompt is told: which rule fired, over how long, and its one-line detail."""
+    rule: str                       # intrusion / loitering / crowd / escalation (= prompt file name)
+    window_s: float                 # the frames span this many seconds before the trigger
+    detail: str
+
+
 def _image(jpg: bytes) -> dict:
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpg).decode()}}
 
@@ -121,12 +131,12 @@ class AsyncVerifier:
     def __init__(self, verifier: Verifier):
         self.verifier = verifier
 
-    def submit(self, frames, crop, cls, thinking: bool = False) -> Future:
+    def submit(self, frames, crop, ask, thinking: bool = False) -> Future:
         f: Future = Future()
 
         def work():
             try:
-                f.set_result(self.verifier.classify(frames, crop, cls, thinking))
+                f.set_result(self.verifier.classify(frames, crop, ask, thinking))
             except BaseException as e:           # classify never raises; belt and braces
                 f.set_exception(e)
         threading.Thread(target=work, daemon=True, name="qwen").start()
@@ -142,9 +152,9 @@ class SyncVerifier:
     def __init__(self, verifier: Verifier):
         self.verifier = verifier
 
-    def submit(self, frames, crop, cls, thinking: bool = False) -> Future:
+    def submit(self, frames, crop, ask, thinking: bool = False) -> Future:
         f: Future = Future()
-        f.set_result(self.verifier.classify(frames, crop, cls, thinking))
+        f.set_result(self.verifier.classify(frames, crop, ask, thinking))
         return f
 
     def close(self) -> None:
@@ -154,7 +164,7 @@ class SyncVerifier:
 class NoVerifier:
     """No Qwen: every event is UNVERIFIED and treated as an alert (step 2 behaviour)."""
 
-    def submit(self, frames, crop, cls, thinking: bool = False) -> Future:
+    def submit(self, frames, crop, ask, thinking: bool = False) -> Future:
         f: Future = Future()
         f.set_result(Verdict("UNVERIFIED", 0, "Qwen not used", "", 0.0))
         return f

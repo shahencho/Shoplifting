@@ -1,4 +1,4 @@
-# Night watch: resume here (handoff 2026-10-16)
+# Night watch: resume here (handoff 2026-10-16, updated after step 3)
 
 **For Claude in a new session:** read this file first, then `docs/NIGHT_MODULE_PLAN.md` (the plan),
 `docs/results_night_step2_2026-10-16.md` (results so far) and `night/README.md` (how to run). Work on branch
@@ -13,12 +13,12 @@
 | 0 Skeleton, venv, YOLO11n person + car + ByteTrack | ✅ done |
 | 1 Golden clips | ⚠️ being rebuilt (see §3): only g2 and g5 left |
 | 2 Rules + offline test | ✅ built; tuning waits for the new golden set |
-| 3 Qwen + Telegram + dashboard | ⏭ **next, start now** (decisions in §5) |
+| 3 Qwen + Telegram + dashboard | ✅ built and tested on g2 / g5 (see §2b); prompts not tuned yet |
 | 4 Negatives (false alarms) | not started |
 | 5 Shadow mode on the client camera | not started |
 
 Commits on `night-demo` (not pushed): `547bf19` step 0 · `a6e5d72` UCF downloader · `6a8cb78` step 2 rules ·
-`5ef4bef` golden set cleanup + generic downloader.
+`5ef4bef` golden set cleanup + generic downloader · step 3 commit (Qwen + Telegram + dashboard).
 
 ## 2. What exists in `night/`
 
@@ -38,6 +38,31 @@ Commits on `night-demo` (not pushed): `547bf19` step 0 · `a6e5d72` UCF download
   `data/shortlist_ucf_fighting.py`.
 - Tests: `night\.venv\Scripts\python -m pytest night/tests -q` → 18 passed, 1 skipped.
 - Models in `night/models/` (gitignored): `yolo11n.pt` (used), `yolo11s.pt`, `yolo11m.pt` (only for tests).
+
+## 2b. Step 3 (built 2026-10-16)
+
+- `pipeline.py`: hit → `merge_hits` (hits of one check on the same person = one event, most specific rule wins)
+  → snapshot + crop (20 % pad) + clip (10 s before, 4 s after) → Qwen: 5 frames over the rule's window (3-20 s;
+  ring buffer is now 20 s) + crop, prompt `night/prompts/<rule>.txt`, reason in Armenian. Fast answer first; a
+  CONFIRMED / UNCERTAIN is asked again with thinking; a failed thinking call keeps the fast answer.
+  `events.py`: CONFIRMED → confirmed ("🚨 Suspicious"), UNCERTAIN / TIMEOUT / ERROR → possible ("⚠️ Possible, please
+  check"), NORMAL → normal (dashboard only). Alert sent once verdict + clip are ready.
+- `alerts/telegram.py` night texts (hy / en), buttons [Real] [False alarm] (feedback only recorded).
+- `runtime.py` + `web/` (copied from fire): dashboard on **:8001**, rule switches, schedule shown, test recordings =
+  golden set. `run_live.py` now runs this (old OpenCV window / --save removed; `eval_offline --video` instead).
+- `night/.env` + `night/state/telegram.json` copied from fire (same bot; 1 chat linked). Don't run fire.run_live
+  with the same token at the same time.
+- `eval_offline --qwen` → `qwen.md`. Results on the golden set:
+  - g2: loitering 0:42 → CONFIRMED in one run, UNCERTAIN in the live run (Qwen is not deterministic). Alert ~50-100 s
+    after the trigger (thinking took 30-94 s).
+  - g5: intrusion 0:03 and crowd 0:43 both NORMAL (correct at that moment: the fight starts later). The fight
+    itself is still missed: escalation does not fire (problem §4.2).
+  - Cost ~$0.005 per hit.
+- Live run at camera speed on this laptop dropped to ~2 checks/s while another detection job ran, and the rules
+  missed g2 entirely (tracks break). With `--fast` (all checks) it works. On a real camera: one job at a time,
+  watch checks/s on the dashboard.
+- Open points: thinking latency (maybe thinking only for CONFIRMED, or `reasoning: low`); intrusion fires on any
+  person at night (fine for a closed lot, noisy for a public one: switch off per camera).
 
 ## 3. Golden set: rules agreed with Shahen
 
@@ -101,12 +126,14 @@ Detection is cached for 12 of 15; the run was stopped. Cut-check output: `night/
 
 ## 6. Next actions, in order
 
-1. `night\.venv\Scripts\python -m night.eval_offline night/data/ucf_stealing/*.mp4 --tag stealcands`
+1. ✅ done: all 15 stealing candidates cached (`night/outputs/eval/20261016_192659_stealcands/report.md`).
+   Was: `night\.venv\Scripts\python -m night.eval_offline night/data/ucf_stealing/*.mp4 --tag stealcands`
    (finishes the 3 uncached clips), same for `night/data/ucf_fighting/*.mp4` (already cached).
 2. Build one review page (preview frames + what the rules saw + "person visible at the car?" per clip) and ask
    Shahen to approve ≥ 3 per rule. Add approved clips to `night/data/golden/` + `golden_clips.csv`
    (id, source, time range if trimmed, expected rule). Delete unpicked candidates.
-3. In parallel: **step 3** (Qwen + Telegram + dashboard) per §5, isolated in `night/`.
+3. ✅ step 3 built (§2b). Next for it: run `eval_offline --qwen` on the approved clips once they exist, tune
+   the prompts on misses / false alarms.
 4. Then test the movement-based escalation on the fight clips; build it only if the fight clearly stands out.
 5. Tune rules on the approved set only; rerun the whole golden set; write a results doc
    (`docs/results_night_*.md`), misses included.
