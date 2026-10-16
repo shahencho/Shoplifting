@@ -8,7 +8,7 @@ data/*
 !data/golden_clips.csv
 !data/download_golden.py
 !data/shortlist_ucf_fighting.py
-!data/download_ucf_fighting.py
+!data/download_ucf.py
 outputs/
 .env
 state/

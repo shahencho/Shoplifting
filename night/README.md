@@ -42,7 +42,7 @@ night\.venv\Scripts\python night/data/download_golden.py g4 --cookies-from-brows
 Labels: `night/data/golden_clips.csv`. g5 is picked from UCF-Crime Fighting clips:
 
 ```powershell
-night\.venv\Scripts\python night/data/download_ucf_fighting.py          # -> night/data/ucf_fighting/, max 1000 MB (--budget-mb)
+night\.venv\Scripts\python night/data/download_ucf.py Fighting          # -> night/data/ucf_fighting/, max 500 MB (--budget-mb)
 night\.venv\Scripts\python night/data/shortlist_ucf_fighting.py         # ranks them, -> night/data/ucf_shortlist/
 ```
 

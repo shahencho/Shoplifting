@@ -52,3 +52,14 @@ Intrusion fires on every clip with a person: correct (offline ignores the 22:00-
 `night/tests/test_rules.py`: 15 synthetic cases (intrusion min time and flicker, loitering by time / car to car /
 id switches / walking past / moving car, crowd size / low-res / spread out / missed checks, escalation runners vs
 one runner vs id jumps, cooldown, zone, schedule over midnight). All pass.
+
+## Follow-up (same day): edited clips removed
+
+Decision with Shahen: golden clips must be raw fixed-camera recordings. g1, g3, g4 were tried first:
+fixed segments found by cut / camera-motion detection, then
+- g1 (20.9-48.2 s fixed): the man is not detected 27-44 s while at the cars (behind them), yolo11n/s, 640-1280;
+- g3: fixed views of the thief at the wheel are 19-24 s each (camera revisited between cuts), shorter than the
+  rule needs; the 74 s wide view shows no theft;
+- g4 (7.6-50.6 s fixed): far end cropped and enlarged 3x, yolo11n/s/m find 0-1 people per frame (smeared).
+All three removed from night/data/golden/ and golden_clips.csv. Replacements are being picked from UCF-Crime
+Fighting (outdoor) and Stealing (night car break-ins), approval by Shahen.
