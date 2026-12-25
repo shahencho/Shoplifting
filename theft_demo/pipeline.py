@@ -35,7 +35,7 @@ from theft_demo.trigger import TriggerFilter, crop_box, select_frames
 class Pipeline:
     def __init__(self, cfg: dict, stream: Stream, tracks: dict, *, verifier, notifier: Notifier, out_dir: Path,
                  on_frame: Callable | None = None, on_event: Callable | None = None, log: Callable = print,
-                 clock: Callable[[], str] | None = None):
+                 clock: Callable[[], str] | None = None, perception=None):
         tc, vc, ec = cfg["trigger"], cfg["verify"], cfg["evidence"]
         self.cfg = cfg
         self.stream = stream
@@ -51,6 +51,9 @@ class Pipeline:
         self.width, self.height = tracks["width"], tracks["height"]
         self.dets = {f["idx"]: f for f in tracks["frames"]}
         self._idxs = sorted(self.dets)
+        self.perception = perception                        # live camera: YOLO per frame instead of the cache
+        if perception:
+            perception.reset()
         self.trigger = TriggerFilter(tc)
         self.em = EventManager.from_config(cfg)
         self.k, self.pad, self.kp_conf = tc["clip_frames"], tc["crop_padding"], tc.get("keypoint_conf", 0.3)
@@ -87,10 +90,13 @@ class Pipeline:
         self.finish(t, wait=not stopped, stop=stop)
 
     def step(self, idx: int, t: float, frame: np.ndarray) -> None:
+        self._frame = frame
         det = self._det(idx, t)
         self._recent.append((idx, frame))
         while self._recent and (idx - self._recent[0][0]) / self.fps > self.keep_s:
-            self._recent.popleft()
+            old, _ = self._recent.popleft()
+            if self.perception:
+                self.dets.pop(old, None)
         with self.lock:
             self._collect_verdicts()
             self._finish_clips(t)
@@ -128,6 +134,11 @@ class Pipeline:
 
     def _det(self, idx: int, t: float) -> dict:
         d = self.dets.get(idx)
+        if self.perception and d is None:                  # live: run YOLO once per frame, kept while in _recent
+            t0 = time.monotonic()
+            d = self.dets[idx] = self.perception.step(self._frame, idx, t)
+            self.stats["yolo_ms"] = round((time.monotonic() - t0) * 1000)
+            return d
         if d is None:                                      # stride drift: use the nearest cached frame
             i = bisect.bisect_left(self._idxs, idx)
             near = min(self._idxs[max(0, i - 1):i + 1], key=lambda j: abs(j - idx)) if self._idxs else None

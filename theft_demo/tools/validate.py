@@ -17,16 +17,20 @@ Answers (each arrives --latency s of video time after its check, as Qwen's would
     theft_demo\.venv\Scripts\python -m theft_demo.tools.validate                        # every labelled video with tracks
     theft_demo\.venv\Scripts\python -m theft_demo.tools.validate --videos ucf_017 ucf_031 --tag try1
     theft_demo\.venv\Scripts\python -m theft_demo.tools.validate --max-calls 6         # try a value, config.yaml unchanged
+    theft_demo\.venv\Scripts\python -m theft_demo.tools.validate --dwell 1             # same, trigger.dwell_seconds
     theft_demo\.venv\Scripts\python -m theft_demo.tools.validate --qwen --videos ucf_017
 
 Output: theft_demo/outputs/validate/<time>_<tag>/: report.md, results.json and <mode>/<video>/ (the pipeline's
 own output: events/E001/ snapshot, qwen.jpg, clip.mp4, event.json; log.txt). tools/review.py builds a page from it.
+--qwen also keeps every answer in full in qwen/<video>/answers.jsonl (raw text, tokens, cost, model, thinking level,
+prompt hash), with the exact JPEGs that were sent in qwen/<video>/answers/E001/01.jpg ...
 """
 from __future__ import annotations
 
 import argparse
 import copy
 import csv
+import hashlib
 import json
 import re
 import time
@@ -109,19 +113,53 @@ def overlap(a0: float, a1: float, b0: float, b1: float) -> float:
 
 # --- answers in video time ---
 
+def sha1(data: bytes | str) -> str:
+    return hashlib.sha1(data.encode("utf-8") if isinstance(data, str) else data).hexdigest()
+
+
+class AnswerLog:
+    """Every real AI answer for one video, kept in full so it can be reused later without paying again:
+    <out>/answers.jsonl (one line per answer) and the exact JPEGs that were sent, <out>/answers/E001/01.jpg ...
+    input_sha1 identifies the input (same frames -> same hash), prompt_sha1 the prompt text."""
+
+    def __init__(self, out_dir: Path, video_id: str, qwen: AsyncVerifier):
+        self.out_dir, self.video_id = out_dir, video_id
+        self.reasoning = qwen.verifier.reasoning
+        self.prompt_sha1 = sha1(qwen.verifier.prompt)
+
+    def add(self, c, v: Verdict, frames: list[bytes]) -> None:
+        d = self.out_dir / "answers" / f"E{c.n:03d}"
+        d.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for i, jpg in enumerate(frames, 1):
+            (d / f"{i:02d}.jpg").write_bytes(jpg)
+            paths.append((d / f"{i:02d}.jpg").relative_to(self.out_dir).as_posix())
+        row = {"video": self.video_id, "check": c.n, "tid": c.tid, "t": c.t, "act_t": c.act_t,
+               "last_cue_t": c.last_cue_t, "reasons": c.reasons, "frame_idxs": c.frame_idxs, "crop": c.crop,
+               "frames": paths, "input_sha1": sha1(b"".join(frames)), "model": v.model,
+               "reasoning": self.reasoning or "default", "prompt_sha1": self.prompt_sha1, "verdict": v.verdict,
+               "confidence": v.confidence, "reason": v.reason, "raw": v.raw, "prompt_tokens": v.prompt_tokens,
+               "completion_tokens": v.completion_tokens, "reasoning_tokens": v.reasoning_tokens,
+               "cost_usd": v.cost_usd, "latency_s": round(v.latency_s, 2), "queue_s": round(v.queue_s, 2),
+               "answered_at": datetime.now().isoformat(timespec="seconds")}
+        with open(self.out_dir / "answers.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
 class Answers:
     """The pipeline's verifier. Hands out futures and answers them before each frame, once the video reaches the
     time the answer is due: check start + latency (scripted), or + the real queue + call time (Qwen)."""
 
-    def __init__(self, mode: str, thefts: list[dict], fps: float, latency_s: float, qwen: AsyncVerifier | None = None):
-        self.mode, self.thefts, self.fps, self.latency_s, self.qwen = mode, thefts, fps, latency_s, qwen
+    def __init__(self, mode: str, thefts: list[dict], fps: float, latency_s: float, qwen: AsyncVerifier | None = None,
+                 log: AnswerLog | None = None):
+        self.mode, self.thefts, self.fps, self.latency_s, self.qwen, self.log = mode, thefts, fps, latency_s, qwen, log
         self.pending: list[dict] = []
         self.confirmed_thefts: set[int] = set()      # wrong mode: thefts whose thief got the one CONFIRMED
 
     def submit(self, frames: list[bytes]) -> Future:
         f: Future = Future()
         self.pending.append({"proxy": f, "real": self.qwen.submit(frames) if self.qwen else None,
-                             "wall": time.monotonic(), "check": None})
+                             "wall": time.monotonic(), "check": None, "frames": frames})
         return f
 
     def close(self) -> None:
@@ -150,6 +188,8 @@ class Answers:
                 due = c.t + v.queue_s + v.latency_s
             if t < due and not final:
                 continue
+            if v is not None and self.log:
+                self.log.add(c, v, p["frames"])
             v = v or self._scripted(c)
             c.trigger_time = time.time() - (due - c.t)   # the pipeline dates an answer c.t + (now - trigger_time)
             p["proxy"].set_result(v)
@@ -186,7 +226,7 @@ def run_video(video_id: str, cfg: dict, mode: str, thefts: list[dict], out_dir: 
     sc = cfg["stream"]
     stream = Stream(str(DATA / f"{video_id}.mp4"), buffer_s=sc["buffer_s"], buffer_fps=sc["buffer_fps"],
                     realtime=False, drop_late=False)
-    answers = Answers(mode, thefts, tracks["fps"], latency_s, qwen)
+    answers = Answers(mode, thefts, tracks["fps"], latency_s, qwen, AnswerLog(out_dir, video_id, qwen) if qwen else None)
     log: list[str] = []
     pipe = Pipeline(cfg, stream, tracks, verifier=answers, notifier=Silent(), out_dir=out_dir, log=log.append)
     t0, t = time.monotonic(), 0.0
@@ -342,6 +382,7 @@ def main() -> None:
     ap.add_argument("--model", help="--qwen: override verify.model (any OpenRouter vision model id)")
     ap.add_argument("--reasoning", help="--qwen: override verify.reasoning (none / minimal / low / medium / high)")
     ap.add_argument("--pocket-frames", type=int, help="override trigger.pocket_frames")
+    ap.add_argument("--dwell", type=float, help="override trigger.dwell_seconds")
     ap.add_argument("--jobs", type=int, default=4, help="videos run at once")
     ap.add_argument("--tag", default="")
     ap.add_argument("--yes", action="store_true", help="--qwen: don't ask before spending")
@@ -356,6 +397,8 @@ def main() -> None:
         cfg["verify"]["reasoning"] = args.reasoning
     if args.pocket_frames is not None:
         cfg["trigger"]["pocket_frames"] = args.pocket_frames
+    if args.dwell is not None:
+        cfg["trigger"]["dwell_seconds"] = args.dwell
     labels = load_labels()
     known = {v["id"] for v in videos()}
     ids = args.videos or [v["id"] for v in videos() if labels_for(v["id"], labels) is not None]
@@ -375,7 +418,8 @@ def main() -> None:
                                       reasoning=vc.get("reasoning")),
                              vc.get("max_parallel", 8))
         mins = sum(load_tracks(track_path(v))["frames"][-1]["t"] for v in todo) / 60
-        print(f"Qwen ({vc['model']}) on {len(todo)} videos, {mins:.0f} min of video. Earlier runs: about "
+        print(f"Qwen ({vc['model']}, thinking {vc.get('reasoning') or 'default'}) on {len(todo)} videos, "
+              f"{mins:.0f} min of video. Earlier runs: about "
               f"0.5-1 check per minute of busy store video, ${COST_PER_CHECK} per check.")
         if not args.yes and input("Go on? [y/N] ").strip().lower() != "y":
             return
@@ -397,8 +441,11 @@ def main() -> None:
                               if th["catch"] else "missed") + f", proof {th['proof']:.0%}" for th in ths)
                   + f"  [{r['wall_s']:.0f} s]", flush=True)
     run.mkdir(parents=True, exist_ok=True)
+    ai = ({"verify": {**cfg["verify"], "reasoning": cfg["verify"].get("reasoning") or "default"},
+           "prompt_sha1": sha1(qwen.verifier.prompt)} if qwen else {})
     (run / "results.json").write_text(json.dumps({"config": {"per_person": cfg["per_person"],
-                                                             "evidence": cfg["evidence"], "trigger": cfg["trigger"]},
+                                                             "evidence": cfg["evidence"], "trigger": cfg["trigger"],
+                                                             **ai},
                                                   "latency_s": args.latency, "modes": modes, "results": results},
                                                  indent=1), encoding="utf-8")
     (run / "report.md").write_text(report(results, modes, cfg, args), encoding="utf-8")

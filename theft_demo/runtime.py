@@ -7,6 +7,7 @@ restart can't replay an old theft into Telegram. --source on the command line pl
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import threading
 import time
@@ -15,21 +16,26 @@ from pathlib import Path
 
 from theft_demo.alerts import Notifier
 from theft_demo.evidence import draw_people, jpeg
-from theft_demo.perception import load_tracks
+from theft_demo.perception import Perception, load_tracks
 from theft_demo.pipeline import Pipeline
 from theft_demo.precompute import track_path
-from theft_demo.stream import Stream
+from theft_demo.stream import Stream, open_capture
 from theft_demo.tools.get_videos import DATA, videos
 from theft_demo.verify import AsyncVerifier, NoVerifier, Verifier
 
 DEMO = Path(__file__).resolve().parent
 ROOT = DEMO.parent
 SETTINGS = DEMO / "state" / "settings.json"
+CAMERA = "camera"                                   # the live camera's id: CAMERA_URL in theft_demo/.env
+LIVE_CHECKS_PER_S = 4                               # live YOLO on a laptop CPU: ~200 ms per frame (pose + objects)
 
 
 def demo_videos() -> list[dict]:
     """data/videos.csv with what is on disk: playable = video + cached YOLO tracks."""
     out = []
+    if os.getenv("CAMERA_URL"):                      # the URL holds the password: never shown, only its name
+        out.append({"id": CAMERA, "title": os.getenv("CAMERA_NAME", "Live camera"), "notes": "live, YOLO on this computer",
+                    "url": "", "video": True, "tracks": True, "mb": 0})
     for v in videos():
         path = DATA / f"{v['id']}.mp4"
         out.append({"id": v["id"], "title": v["title"], "notes": v.get("notes", ""), "url": v.get("url", ""),
@@ -81,6 +87,13 @@ class Runtime:
         if not video_id:
             self.log("[runtime] no recording chosen yet: open the dashboard (Settings -> Camera)")
             return
+        if video_id == CAMERA:
+            if play:
+                self._start_camera()
+            else:
+                self.ready = True
+                self.log(f"[runtime] {self.camera_name} ready: press Play in the dashboard")
+            return
         path, tp = DATA / f"{video_id}.mp4", track_path(video_id)
         if not path.exists() or not tp.exists():
             self.log(f"[runtime] {video_id}: video or YOLO cache missing (run theft_demo.tools.get_videos and "
@@ -93,20 +106,45 @@ class Runtime:
             return
         tracks = load_tracks(tp)
         self.duration_s = tracks["frames"][-1]["t"] if tracks["frames"] else 0.0
-        sc, vc = self.cfg["stream"], self.cfg["verify"]
+        sc = self.cfg["stream"]
         self.stream = Stream(str(path), buffer_s=sc["buffer_s"], buffer_fps=sc["buffer_fps"], realtime=self.realtime,
                              drop_late=False)          # YOLO is precomputed: replay every frame, same as offline
+        self._launch(tracks)
+        self.log(f"[runtime] playing {video_id} ({self.duration_s:.0f} s) -> {self.out_dir.relative_to(ROOT)}")
+
+    def _start_camera(self) -> None:
+        """Live camera: YOLO runs here on every checked frame (no cache), ~LIVE_CHECKS_PER_S per second."""
+        url, pc = os.environ["CAMERA_URL"], self.cfg["perception"]
+        try:
+            cap, fps = open_capture(url)               # the stream's fps and size, for the trigger's frame maths
+        except IOError:
+            self.log(f"[runtime] {self.camera_name}: could not open the camera stream")
+            self.video_id = ""
+            return
+        w, h = int(cap.get(3)), int(cap.get(4))
+        cap.release()
+        stride = max(1, round(fps / LIVE_CHECKS_PER_S))
+        self.duration_s = 0.0
+        self.stream = Stream(url, buffer_s=self.cfg["stream"]["buffer_s"], buffer_fps=self.cfg["stream"]["buffer_fps"])
+        models = DEMO / "models"
+        perc = Perception(str(models / pc["det_model"]), str(models / pc["pose_model"]), pc["tracker"],
+                          conf=pc["conf"], object_classes=pc["object_classes"], imgsz=pc["imgsz"])
+        self._launch({"fps": fps, "stride": stride, "width": w, "height": h, "frames": []}, perc)
+        self.log(f"[runtime] live {self.camera_name} {w}x{h} {fps:.0f} fps, YOLO on every {stride}. frame "
+                 f"-> {self.out_dir.relative_to(ROOT)}")
+
+    def _launch(self, tracks: dict, perception: Perception | None = None) -> None:
+        vc = self.cfg["verify"]
         verifier = AsyncVerifier(Verifier(vc["model"], timeout_s=vc["timeout_s"], max_tokens=vc.get("max_tokens", 16000),
                                           reasoning=vc.get("reasoning")),
                                  vc.get("max_parallel", 4)) if self.use_qwen else NoVerifier()
-        self.out_dir = DEMO / "outputs" / "live" / f"{video_id}_{datetime.now():%Y%m%d_%H%M%S}"
+        self.out_dir = DEMO / "outputs" / "live" / f"{self.video_id}_{datetime.now():%Y%m%d_%H%M%S}"
         self.pipeline = Pipeline(self.cfg, self.stream, tracks, verifier=verifier, notifier=self.notifier,
                                  out_dir=self.out_dir, on_frame=self._on_frame, log=self.log,
-                                 clock=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+                                 clock=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"), perception=perception)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, args=(self.pipeline, self._stop), daemon=True, name="pipeline")
         self._thread.start()
-        self.log(f"[runtime] playing {video_id} ({self.duration_s:.0f} s) -> {self.out_dir.relative_to(ROOT)}")
 
     def _run(self, pipe: Pipeline, stop: threading.Event) -> None:
         try:
@@ -154,7 +192,7 @@ class Runtime:
                        "qwen_s": round(statistics.median([t["qwen_s"] for t in tms if "qwen_s" in t]), 1)
                        if any("qwen_s" in t for t in tms) else None,
                        "act_to_alert_s": round(statistics.median(alert_s), 1) if alert_s else None},
-            "setup_done": bool(self.settings.get("setup_done")), "file": True,
+            "setup_done": bool(self.settings.get("setup_done")), "file": self.video_id != CAMERA,
         }
 
     def events(self) -> list[dict]:

@@ -83,6 +83,7 @@ data/dcsass/
 
 - **Official act windows:** UCF-Crime publishes frame numbers of the anomaly for its test videos: `data/ucf_crime/Temporal_Anomaly_Annotation.txt`, from https://github.com/WaqasSultani/AnomalyDetectionCVPR2018 (30 fps; e.g. `Shoplifting017_x264.mp4 Shoplifting 360 420 -1 -1` = 12.0–14.0 s). 21 Shoplifting videos have them. For the others, the DCSASS labels (32 equal segments per video, theft 0/1) give a rough hint.
 - **Theft demo (2026-10-02):** 35 of these videos are in the theft demo as local test rows (`theft_demo/data/videos.csv`, ids `ucf_NNN`). Their thefts are labelled with exact times and the thief's box in `theft_demo/data/labels.csv`, and checked with `theft_demo/tools/validate.py` + `review.py` (see `theft_demo/README.md`, "Validation").
+- **2026-10-03:** the 7 long unedited videos were added too (`ucf_003`, `012`, `014`, `034`, `040`, `041`, `044`), so 42 are in the demo, all with YOLO tracks (including `008`, `043`, `051`, `052`, which had none before). Thefts located in `034`, `044` (official times), `008`, `052` (by eye); not located yet in `003`, `012`, `014`, `040`, `041`, `043`, `051` (label rows without times). Results: [docs/results_ucf_all_thinking_off.md](../docs/results_ucf_all_thinking_off.md).
 
 **Status in `src/`: not wired up yet.** To use it as a raw set (same flow as `youtube_raw`: whole video, YOLO + trigger, then Qwen, no cutting):
 
