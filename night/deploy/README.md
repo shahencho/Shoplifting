@@ -6,12 +6,12 @@ Same setup as the fire demo (`fire/deploy/README.md`), in its own checkout so th
 laptop ──git push──► GitHub (night-demo) ◄──git fetch── droplet ~/Shoplifting-night
                                                          ├─ pm2: night-demo (python -m night.run_live, 127.0.0.1:8014)
 browser / phone ──HTTPS──► nginx :443 night.alarmius.duckdns.org ┘
-droplet ──► camera / test recording · OpenRouter (Qwen) · Telegram (fire's bot)      (all outbound)
+droplet ──► camera / test recording · OpenRouter (Qwen) · Telegram (own bot)      (all outbound)
 ```
 
-**Telegram:** night reuses the fire demo's bot (agreed 2026-12-25). Only one program may use a bot at a time, so
-while night-demo runs on the droplet: `fire-demo` stays stopped there, and `fire.run_live` / `night.run_live` with
-that token must not run on the laptop. The deploy refuses to start if fire-demo is online.
+**Telegram:** night has its own bot (@NightWatchalArarmBot, since 2026-12-25); fire-demo runs on its own
+bot (@FireAlarmArmbot). Only one program may poll a bot at a time, so the deploy refuses to start if night's
+token is the same as fire's.
 
 ## One-time setup (done 2026-12-25)
 

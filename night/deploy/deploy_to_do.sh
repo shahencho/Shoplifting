@@ -37,10 +37,11 @@ main() {
       exit 1
     fi
   done
-  # Night reuses the fire demo's Telegram bot (agreed 2026-12-25). Only one app may poll a bot (409 Conflict).
-  fire_status=$(pm2 jlist 2>/dev/null | python3 -c 'import json,sys; print(next((p["pm2_env"]["status"] for p in json.load(sys.stdin) if p["name"]=="fire-demo"), "none"))' || echo unknown)
-  if [ "$fire_status" = "online" ]; then
-    echo "FATAL: fire-demo is online and night uses the same Telegram bot. Stop it first: pm2 stop fire-demo"
+  # Night has its own Telegram bot since 2026-12-25 (fire-demo runs on its own). Only one app may poll a bot
+  # (409 Conflict), so refuse if night's token is the same as the fire demo's.
+  tok() { grep '^TELEGRAM_BOT_TOKEN=' "$1" 2>/dev/null | head -1 | tr -d '\r' | cut -d= -f2-; }
+  if [ -n "$(tok night/.env)" ] && [ "$(tok night/.env)" = "$(tok "$HOME/Shoplifting/fire/.env")" ]; then
+    echo "FATAL: night/.env uses the fire demo's Telegram bot. Give night its own TELEGRAM_BOT_TOKEN."
     exit 1
   fi
 

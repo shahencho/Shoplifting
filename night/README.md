@@ -55,8 +55,8 @@ night\.venv\Scripts\python night/data/shortlist_ucf_fighting.py         # ranks 
 ## Run
 
 Secrets in `night/.env` (gitignored): `VLM_API_URL`, `VLM_API_KEY`, `TELEGRAM_BOT_TOKEN`, `DEMO_USER`, `DEMO_PASSWORD`.
-For the demo these are fire's (same bot, same Qwen key): **don't run `fire.run_live` with the same bot at the same
-time** (only one process can poll a bot). Linked chats: `night/state/telegram.json`.
+Night has its own bot (@NightWatchalArarmBot); the Qwen key is fire's. Only one process can poll a bot, so don't run
+`night.run_live` on the laptop while night-demo runs on the droplet. Linked chats: `night/state/telegram.json`.
 
 ```powershell
 night\.venv\Scripts\python -m night.run_live                       # dashboard http://localhost:8001, camera from Settings
