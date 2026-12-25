@@ -22,7 +22,7 @@ import cv2
 from night.alerts import Notifier
 from night.detect_track import DetectTrack
 from night.events import ALERT_STATES, RULES
-from night.evidence import draw_boxes, jpeg
+from night.evidence import draw_boxes, jpeg, label
 from night.pipeline import Pipeline
 from night.rules import in_schedule
 from night.stream import Stream, is_file, open_capture
@@ -232,11 +232,12 @@ class Runtime:
 
     def _on_frame(self, frame, boxes, t, hits) -> None:
         self._recent = [(ht, h) for ht, h in self._recent if t - ht < 5] + [(t, h) for h in hits]
-        img = draw_boxes(frame, boxes)
+        sc: list = []
+        img = draw_boxes(frame, boxes, scale_out=sc)
         for ht, h in self._recent:
-            x1, y1, x2, y2 = map(int, h.box)
-            cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
-            cv2.putText(img, h.rule, (x1 + 2, max(14, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 255), 2, cv2.LINE_AA)
+            x1, y1, x2, y2 = (int(v * sc[0]) for v in h.box)
+            cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2, cv2.LINE_AA)
+            label(img, h.rule, (x1 + 2, max(14, y1 - 6)), (0, 0, 255), 0.5)
         self.latest_jpeg = jpeg(img, max_w=960, quality=75)
 
     # --- camera offline notice (plan §4: after offline_notice_after_s, one notice; one when back) ---

@@ -19,20 +19,37 @@ from night.detect_track import Box
 COLORS = {"person": (0, 200, 255), "car": (255, 160, 0), "bus": (255, 160, 0), "truck": (255, 160, 0)}   # BGR
 
 
-def draw_boxes(frame: np.ndarray, boxes: list[Box], highlight: Box | None = None) -> np.ndarray:
-    out = frame.copy()
+def upscale(frame: np.ndarray, min_w: int) -> tuple[np.ndarray, float]:
+    """Enlarge a small frame (UCF clips are 320x240) before drawing on it, so the boxes stay thin when the
+    browser shows it big. Returns the image and the factor to multiply box coordinates by."""
+    if not min_w or frame.shape[1] >= min_w:
+        return frame.copy(), 1.0
+    s = min_w / frame.shape[1]
+    return cv2.resize(frame, None, fx=s, fy=s, interpolation=cv2.INTER_LINEAR), s
+
+
+def label(img: np.ndarray, text: str, org: tuple[int, int], color, scale: float = 0.4) -> None:
+    """Small text with a thin dark outline: readable on any background, hides almost nothing."""
+    cv2.putText(img, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, (0, 0, 0), 3, cv2.LINE_AA)
+    cv2.putText(img, text, org, cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
+
+
+def draw_boxes(frame: np.ndarray, boxes: list[Box], highlight: Box | None = None, min_w: int = 960,
+               scale_out: list | None = None) -> np.ndarray:
+    """Thin 1 px boxes and a small "car 4" / "person 37" tag, so the guard still sees what happens.
+    scale_out: if given, the upscale factor is appended to it (for drawing more boxes on the result)."""
+    out, s = upscale(frame, min_w)
+    if scale_out is not None:
+        scale_out.append(s)
     for b in boxes:
-        x1, y1, x2, y2 = map(int, b.xyxy)
+        x1, y1, x2, y2 = (int(v * s) for v in b.xyxy)
         color = COLORS.get(b.cls, (0, 255, 255))
-        cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
-        label = f"{b.cls} {b.tid} {b.conf:.2f}" if b.tid is not None else f"{b.cls} {b.conf:.2f}"
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-        ty = y1 if y1 >= th + 6 else y1 + th + 6          # label inside the box when it touches the top edge
-        cv2.rectangle(out, (x1, ty - th - 6), (x1 + tw + 4, ty), color, -1)
-        cv2.putText(out, label, (x1 + 2, ty - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(out, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
+        text = f"{b.cls} {b.tid}" if b.tid is not None else b.cls
+        label(out, text, (x1 + 2, y1 - 4 if y1 >= 14 else y1 + 12), color)
     if highlight is not None:
-        x1, y1, x2, y2 = map(int, highlight.xyxy)
-        cv2.rectangle(out, (x1 - 3, y1 - 3), (x2 + 3, y2 + 3), (0, 255, 255), 2)
+        x1, y1, x2, y2 = (int(v * s) for v in highlight.xyxy)
+        cv2.rectangle(out, (x1 - 3, y1 - 3), (x2 + 3, y2 + 3), (0, 255, 255), 2, cv2.LINE_AA)
     return out
 
 
