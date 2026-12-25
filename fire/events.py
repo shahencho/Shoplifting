@@ -9,7 +9,8 @@ One incident = one Event:
      CONFIRMED -> confirmed (🔥 alert)          UNCERTAIN / TIMEOUT / ERROR -> possible (⚠️ alert)
      NORMAL    -> dismissed: the note says "AI did not confirm". The spot is WATCHED, never muted:
         - re-trip: the filter passes there again after >= retrip_gap_s without passing -> "retrip": ⚠️ possible fire
-          at once (as NFPA 72 alarm verification: a re-trip confirms) + Qwen again, which can upgrade it to 🔥
+          at once (as NFPA 72 alarm verification: a re-trip confirms) + Qwen again, which can upgrade it to 🔥.
+          Only a box of at least retrip_alert_conf (per class) alerts at once; a weaker one is a "recheck"
         - grows (box area >= grow_ratio x, or more boxes there) or stronger (score >= +score_rise) -> "recheck": Qwen
         - keeps passing with no change -> nothing (no calls: a lamp costs nothing)
         - nothing detected there for close_after_s -> cleared: the note says "closed"
@@ -110,7 +111,8 @@ class EventManager:
     def __init__(self, after_alert_s: float = 60, *, iou_thr: float = 0.3, allow_upgrade: bool = True,
                  recheck_every_s: float = 15, still_gap_s: float = 10, retrip_gap_s: float = 10,
                  grow_ratio: float = 1.5, score_rise: float = 0.15, min_call_gap_s: float = 20, max_calls: int = 4,
-                 close_after_s: float = 120, lookalike_s: float = 24 * 3600, lookalike_after: int = 2):
+                 close_after_s: float = 120, lookalike_s: float = 24 * 3600, lookalike_after: int = 2,
+                 retrip_alert_conf: dict[str, float] | None = None):
         self.after_alert_s = after_alert_s
         self.iou_thr = iou_thr
         self.allow_upgrade = allow_upgrade
@@ -124,6 +126,7 @@ class EventManager:
         self.close_after_s = close_after_s
         self.lookalike_s = lookalike_s
         self.lookalike_after = lookalike_after          # AI "normal"s on one spot before a re-trip stops alerting at once
+        self.retrip_alert_conf = retrip_alert_conf or {}    # class -> min score of a re-trip that alerts at once
         self.events: list[Event] = []
         self.cooldown_until = float("-inf")
         self.spots: list[Spot] = []                     # watched after a NORMAL
@@ -145,7 +148,7 @@ class EventManager:
                    grow_ratio=w.get("grow_ratio", 1.5), score_rise=w.get("score_rise", 0.15),
                    min_call_gap_s=w.get("min_call_gap_s", 20), max_calls=w.get("max_calls", 4),
                    close_after_s=w.get("close_after_s", 120), lookalike_s=w.get("lookalike_h", 24) * 3600,
-                   lookalike_after=w.get("lookalike_after", 2))
+                   lookalike_after=w.get("lookalike_after", 2), retrip_alert_conf=w.get("retrip_alert_conf"))
 
     @staticmethod
     def _n_calls(ev: Event) -> int:
@@ -232,7 +235,8 @@ class EventManager:
         """A passing box on a spot Qwen called NORMAL: re-trip -> ⚠️ + Qwen; grows / stronger -> Qwen; else nothing."""
         ev = s.event
         normals = sum(c["verdict"] == "NORMAL" for c in ev.calls)
-        if gap >= self.retrip_gap_s and normals < self.lookalike_after:
+        strong = box.conf >= self.retrip_alert_conf.get(box.cls, 0.0)
+        if gap >= self.retrip_gap_s and normals < self.lookalike_after and strong:
             can_ask = self._n_calls(ev) < self.max_calls      # the gap itself rate-limits re-trips: only the budget applies
             self.spots.remove(s)
             ev.t, ev.idx, ev.ratio, ev.box, ev.boxes = t, idx, ratio, box, boxes
@@ -247,7 +251,8 @@ class EventManager:
         grows = _area(box) >= self.grow_ratio * _area(s.box) or here > s.n_boxes
         stronger = box.conf >= s.box.conf + self.score_rise
         # a spot the AI called NORMAL lookalike_after times keeps flickering back (morning fog on a patch of
-        # ground, 2026-10-14): a re-trip no longer alerts at once, it only asks Qwen again (within the budget)
+        # ground, 2026-10-14), or comes back weak (below retrip_alert_conf): a re-trip no longer alerts at once, it
+        # only asks Qwen again (within the budget)
         comes_back = gap >= self.retrip_gap_s
         can_ask = self._n_calls(ev) < self.max_calls and t - s.last_call >= self.min_call_gap_s
         if not ((grows or stronger or comes_back) and can_ask):

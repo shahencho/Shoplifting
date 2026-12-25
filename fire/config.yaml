@@ -8,9 +8,11 @@ model:
   imgsz: 960
   device: cpu
 
+# smoke 0.5 (was 0.35, 2026-10-14): Utaxi shadows / fog / bare ground scored 0.35-0.64; the real fires were found by
+# the fire class (Utaxi bag fire smoke <= 0.25) and the indoor smoke reaches 0.88, first alert times unchanged
 detections:
   fire:  {enabled: true, conf: 0.35}
-  smoke: {enabled: true, conf: 0.35}
+  smoke: {enabled: true, conf: 0.5}
 
 # 60 % of the checks over 3 s on one spot: the note goes out and Qwen is asked at once (was 0.8, with a 60 % note
 # without Qwen before it). Frame skip derived from stream FPS; a slow CPU checks less often, the ratio still holds
@@ -22,9 +24,11 @@ cooldown: {after_alert_s: 60, alert_scope: camera, allow_upgrade: true, recheck_
 # after retrip_gap_s without passing -> possible-fire alert at once + Qwen again; it grows (area x grow_ratio) or gets
 # stronger (score + score_rise) -> Qwen again; no change -> no calls. Calls per incident <= max_calls, >= min_call_gap_s
 # apart. Quiet for close_after_s -> closed. After lookalike_after NORMALs on one spot a re-trip no longer alerts at once
-# (only asks Qwen). "False alarm" from the customer: ignored until it changes, lookalike_h hours
+# (only asks Qwen). "False alarm" from the customer: ignored until it changes, lookalike_h hours.
+# retrip_alert_conf: a re-trip alerts at once only with a box at least this strong (per class); a weaker one only asks
+# Qwen again. Weak smoke on daytime shadows came back once and went out as ⚠️ (2026-10-14 10:45, smoke 0.38)
 watch: {retrip_gap_s: 10, grow_ratio: 1.5, score_rise: 0.15, min_call_gap_s: 20, max_calls: 4, close_after_s: 120,
-        lookalike_h: 24, lookalike_after: 2}
+        lookalike_h: 24, lookalike_after: 2, retrip_alert_conf: {fire: 0.35, smoke: 0.65}}
 
 # reasoning: none = thinking off (decided 2026-10-13: thinking only if a test shows it is needed): ~3 s, ~$0.0006 per call.
 # confirm_with_thinking (option C): a positive fast answer (fire / unsure; fire for an alert already out) is asked once

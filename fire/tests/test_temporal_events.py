@@ -101,6 +101,23 @@ def test_a_spot_called_normal_twice_stops_alerting_at_once_when_it_flickers_back
     assert len(em.events) == 1 and len(em.events[0].calls) <= 4
 
 
+def test_weak_smoke_coming_back_after_normal_only_asks_qwen():
+    # daytime shadows, 2026-10-14 10:45: smoke 0.41, NORMAL, back 14 s later at 0.38 -> it was a ⚠️ at once
+    weak = Box("smoke", 0.4, A.xyxy)
+    seq = [[weak]] * 25 + [[]] * 125 + [[weak]] * 150      # back after 25 s: past min_call_gap_s, Qwen is asked
+    em, notices = drive(seq, lambda a: "NORMAL", note=True, retrip_alert_conf={"fire": 0.35, "smoke": 0.65})
+    ev = em.events[0]
+    assert [k for _, k, _ in notices] == ["dismissed"] and ev.retrip_t is None and ev.state == "dismissed"
+    assert [c["purpose"] for c in ev.calls] == ["initial", "recheck"]
+
+
+def test_strong_smoke_or_fire_coming_back_after_normal_still_alerts_at_once():
+    for box in (Box("smoke", 0.7, A.xyxy), A):
+        seq = [[box]] * 25 + [[]] * 75 + [[box]] * 25
+        em, notices = drive(seq, lambda a: "NORMAL", note=True, retrip_alert_conf={"fire": 0.35, "smoke": 0.65})
+        assert [k for _, k, _ in notices] == ["dismissed", "alert"] and em.events[0].retrip_t is not None
+
+
 def test_grows_after_normal_asks_again():
     big = Box("fire", 0.5, (90, 90, 230, 230))         # contains A, area ~2x
     seq = [[A]] * 50 + [[big]] * 150                   # same spot, twice as big from 10 s

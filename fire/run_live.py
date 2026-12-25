@@ -84,7 +84,8 @@ def main() -> None:
         rt.telegram.start_linking()
         print(f"[telegram] bot {rt.telegram.link}  linked: {[c['name'] for c in rt.telegram.chats] or 'nobody yet'}")
     print(f"Qwen: {cfg['verify']['model'] if use_qwen else 'off'} (timeout {cfg['verify']['timeout_s']} s)  "
-          f"detections: {rt.enabled}")
+          "detections: " + ", ".join(f"{c} {'>=' + str(d['conf']) if rt.enabled.get(c, True) else 'off'}"
+                                     for c, d in cfg["detections"].items()))
     rt.start(source)
 
     if args.no_web:
