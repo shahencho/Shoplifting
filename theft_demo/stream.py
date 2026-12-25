@@ -1,3 +1,4 @@
+# Copied in fire/, night/ and theft_demo/ on purpose (each demo stays independent): apply a fix to all three.
 """Copy of fire/stream.py (fire demo, branch main @ 3658a44). Changed: drop_late (the demo replays precomputed
 YOLO, so it never needs to skip frames; every run then sees exactly the same frames). The theft demo plays
 files (realtime pacing + JPEG ring buffer); the live-source code is kept for the next step (RTSP cameras).

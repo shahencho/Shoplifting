@@ -8,7 +8,8 @@ _Last updated: 2026-09-27 · Owner: Shahen Grigoryan_
 
 Build a **Veesion-style AI shoplifting detector** for Armenian retail stores. It reads a store's **existing CCTV cameras**, spots **item-concealment gestures** (putting goods into a bag, pocket or under clothing), and alerts staff with a short evidence clip.
 
-- **No facial recognition.** It looks at gestures only, not identity.
+- **No facial recognition** in the theft product. It looks at gestures only, not identity. (The face watchlist in
+  `faces/` is a separate, opt-in module, not part of this product.)
 - **One use case first:** concealment at a single high-theft shelf (alcohol, coffee, cosmetics, chocolate, razors) with one camera.
 - **Why it matters:** a pilot store is interested. They have security staff watching monitors, but they can't catch everything, especially at peak hours. The system is meant to be a second pair of eyes for those people, not a replacement.
 
@@ -179,7 +180,7 @@ Keep it modular so that `pipeline.py` can later take an RTSP stream instead of a
   - Staff must get written notice.
   - No cameras in rest rooms, toilets or changing rooms.
 - **Cross-border transfer:** Armenia treats EU/EEA countries as adequate; the US is not on that list. So for real store footage, prefer a local or EU-hosted VLM.
-- **Positioning:** "no facial recognition, gestures only". The PDPA has already pushed back publicly on excessive surveillance.
+- **Positioning (theft product):** "no facial recognition, gestures only"; the face watchlist is sold separately, opt-in. The PDPA has already pushed back publicly on excessive surveillance.
 - **Cameras:** Hikvision dominates locally and supports RTSP. Existing cameras usually cover checkouts and entrances rather than shelves, so the pilot shelf may need one extra camera (about $70–100).
 - **Pricing:** Veesion's $200–500/month is too high for most local stores. Paza estimates $50–100 per store per month is possible. Validate with owner interviews.
 - **Go-to-market:** start with small chains (1–3 stores) and pharmacies, then partner with CCTV integrators as resellers.

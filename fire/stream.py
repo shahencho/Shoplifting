@@ -1,3 +1,4 @@
+# Copied in fire/, night/ and theft_demo/ on purpose (each demo stays independent): apply a fix to all three.
 """Video source reader: files, RTSP, HTTP/MJPEG, HLS and YouTube live pages.
 
 Live sources: a reader thread reads every frame and queues every Nth one for detection (N from the

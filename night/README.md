@@ -59,7 +59,7 @@ Night has its own bot (@NightWatchalArarmBot); the Qwen key is fire's. Only one 
 `night.run_live` on the laptop while night-demo runs on the droplet. Linked chats: `night/state/telegram.json`.
 
 ```powershell
-night\.venv\Scripts\python -m night.run_live                       # dashboard http://localhost:8001, camera from Settings
+night\.venv\Scripts\python -m night.run_live                       # dashboard http://localhost:8003, camera from Settings
 night\.venv\Scripts\python -m night.run_live --source night/data/golden/g2_grandview_lot_breakin.mp4 --fast
 night\.venv\Scripts\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102" --no-web
 ```

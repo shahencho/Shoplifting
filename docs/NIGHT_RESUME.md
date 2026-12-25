@@ -1,5 +1,9 @@
 # Night watch: resume here (handoff 2026-10-16, updated after step 3)
 
+> **Historical handoff (2026-10-16).** Night is on `main` now (the `night-demo` branch is merged and archived) and
+> was simplified on 2026-12-25. Current status and how to run: [night/README.md](../night/README.md) and
+> [results_night_simplified_2026-12-25.md](results_night_simplified_2026-12-25.md). The text below is kept as it was.
+
 **For Claude in a new session:** read this file first, then `docs/NIGHT_MODULE_PLAN.md` (the plan),
 `docs/results_night_step2_2026-10-16.md` (results so far) and `night/README.md` (how to run). Work on branch
 **`night-demo`**, code only in `night/` (plan §4 isolation rules). Check `git log --oneline -6` first.

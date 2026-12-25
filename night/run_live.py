@@ -2,7 +2,7 @@
 dashboard. Adapted from fire/run_live.py.
 
 Usage (from the repo root, with the night venv):
-    night\\.venv\\Scripts\\python -m night.run_live                       # dashboard on :8001, camera from the setup screens
+    night\\.venv\\Scripts\\python -m night.run_live                       # dashboard on :8003, camera from the setup screens
     night\\.venv\\Scripts\\python -m night.run_live --source night/data/golden/g2_grandview_lot_breakin.mp4
     night\\.venv\\Scripts\\python -m night.run_live --source "rtsp://user:pass@192.168.1.64:554/Streaming/Channels/102" --no-web
 
@@ -47,7 +47,7 @@ def main() -> None:
     ap.add_argument("--config", default=str(NIGHT / "config.yaml"))
     ap.add_argument("--no-web", action="store_true", help="console only, no dashboard")
     ap.add_argument("--host", default="0.0.0.0")
-    ap.add_argument("--port", type=int, default=8001)
+    ap.add_argument("--port", type=int, default=8003)
     ap.add_argument("--no-qwen", action="store_true", help="skip Qwen: every hit is an unverified alert")
     ap.add_argument("--fast", action="store_true", help="files: process as fast as possible instead of camera speed")
     args = ap.parse_args()
