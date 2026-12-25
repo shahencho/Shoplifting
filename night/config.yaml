@@ -21,23 +21,28 @@ rules:
   intrusion: {enabled: true, min_s: 3, max_gap_s: 2}
   # near = foot point in the car box x near_scale. One track: min_near_s in total, or min_visit_s at each of
   # min_cars cars. Any ids near one car: slot_any_person_s (ids switch behind cars)
-  loitering: {enabled: true, near_scale: 1.3, min_near_s: 20, min_cars: 2, min_visit_s: 3, slot_any_person_s: 20,
+  # 2026-12-25 simplified for the demo aim (one guard, many cameras: a false 'have a look' is fine, a miss is not):
+  # 10 s near cars instead of 20 s, so short break-ins (10-20 s at a door) are caught
+  loitering: {enabled: true, near_scale: 1.3, min_near_s: 10, min_cars: 2, min_visit_s: 3, slot_any_person_s: 10,
               forget_s: 30}
   # linked if foot points < link x height apart; >= min_group (min_group_low_res below low_res_below_h px) in
   # >= min_ratio of the checks over min_s, same area (same_area x height)
-  crowd: {enabled: true, min_group: 5, min_group_low_res: 4, low_res_below_h: 400, link: 1.5, min_s: 20,
+  crowd: {enabled: true, min_group: 5, min_group_low_res: 4, low_res_below_h: 400, link: 1.5, min_s: 15,
           min_ratio: 0.7, same_area: 3.0}
   # >= min_people tracks faster than max(min_speed, spike_factor x scene median) h/s within within_s, in or near a
   # group of >= group_min seen in the last group_recent_s. Ids younger than min_track_age_s / faster than max_speed
   # (tracker jumps; a sprint is ~4.5 h/s) are ignored
-  escalation: {enabled: true, group_min: 4, group_recent_s: 10, spike_factor: 3, min_speed: 1.0, max_speed: 6,
+  # fight detection by speed spikes does not work on low-res fights (ids switch): off for the demo, the crowd alert
+  # already says 'a group is forming, have a look'
+  escalation: {enabled: false, group_min: 4, group_recent_s: 10, spike_factor: 3, min_speed: 1.0, max_speed: 6,
                min_people: 2, within_s: 3, min_track_age_s: 1, min_dt: 0.4, near_group: 2.0, median_window_s: 30,
                median_floor: 0.3}
 
+# One fast Qwen call, no thinking (2026-12-25: thinking added 30-90 s before the alert).
 # Qwen check of every hit (plan §7; same model and two-step check as fire/config.yaml). Frames: `frames` spread over
 # the rule's window (since -> trigger, min_window_s..max_window_s; needs stream.buffer_s >= max_window_s), the last
 # one is the trigger frame, plus a crop of the flagged area with crop_pad padding. One prompt per rule: night/prompts/
-verify:   {model: qwen/qwen3.6-plus, reasoning: none, confirm_with_thinking: true, frames: 5, min_window_s: 3,
+verify:   {model: qwen/qwen3.6-plus, reasoning: none, confirm_with_thinking: false, frames: 5, min_window_s: 3,
            max_window_s: 20, crop_pad: 0.2, timeout_s: 180, max_tokens: 8000}
 
 # CONFIRMED -> "Suspicious", UNCERTAIN / timeout / error -> "Possible, please check" (send_uncertain), NORMAL ->

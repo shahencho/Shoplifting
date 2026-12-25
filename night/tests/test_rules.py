@@ -48,10 +48,10 @@ def test_flicker_is_not_intrusion():
     assert run(frames, only="intrusion") == []
 
 
-def test_loitering_near_one_car_fires_after_20_s():
+def test_loitering_near_one_car_fires_after_10_s():
     frames = [(t, [car(400), person(1, 400, 310)]) for t in seconds(0, 40)]
     hits = run(frames, only="loitering")
-    assert hits and 24 <= hits[0][0] <= 26          # 5 s to become parked + 20 s near it
+    assert hits and 14 <= hits[0][0] <= 16          # 5 s to become parked + 10 s near it
 
 
 def test_walking_past_cars_is_not_loitering():
@@ -84,10 +84,10 @@ def test_moving_car_is_never_parked():
     assert run(frames, only="loitering") == []
 
 
-def test_crowd_of_5_for_20_s():
+def test_crowd_of_5_for_15_s():
     frames = [(t, [person(i, 400 + i * 60) for i in range(5)]) for t in seconds(0, 30)]
     hits = run(frames, only="crowd")
-    assert hits and 18.9 <= hits[0][0] <= 20.5
+    assert hits and 13.9 <= hits[0][0] <= 15.5
 
 
 def test_4_people_are_not_a_crowd_in_hd_but_are_in_low_res():

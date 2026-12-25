@@ -19,6 +19,7 @@ from night.verify import Verdict
 
 NIGHT = Path(__file__).resolve().parents[1]
 CFG = yaml.safe_load((NIGHT / "config.yaml").read_text(encoding="utf-8"))
+THINK = {**CFG, "verify": {**CFG["verify"], "confirm_with_thinking": True}}   # the optional second call
 FRAME = np.zeros((240, 320, 3), np.uint8)
 JPG = cv2.imencode(".jpg", FRAME)[1].tobytes()
 
@@ -78,7 +79,7 @@ def run(tmp_path, *answers, cfg=CFG):
 
 
 def test_confirmed_asks_twice_and_alerts_after_the_clip(tmp_path):
-    p, v, n = run(tmp_path, "CONFIRMED", "CONFIRMED")
+    p, v, n = run(tmp_path, "CONFIRMED", "CONFIRMED", cfg=THINK)
     assert [th for _, th, _ in v.asks] == [False, True]
     ask = v.asks[0][0]
     assert ask.rule == "loitering" and ask.window_s == 4 and v.asks[0][2] == CFG["verify"]["frames"]
@@ -88,18 +89,24 @@ def test_confirmed_asks_twice_and_alerts_after_the_clip(tmp_path):
     assert (tmp_path / ev.files["clip"]).exists() and (tmp_path / ev.files["crop"]).exists()
 
 
+def test_default_is_one_fast_call(tmp_path):
+    p, v, n = run(tmp_path, "CONFIRMED")
+    assert [th for _, th, _ in v.asks] == [False] and p.events[0].state == "confirmed"
+    assert n.sent == [("alert", 1, "confirmed")]
+
+
 def test_normal_is_dashboard_only(tmp_path):
     p, v, n = run(tmp_path, "NORMAL")
     assert len(v.asks) == 1 and p.events[0].state == "normal" and n.sent == []
 
 
 def test_thinking_says_normal(tmp_path):
-    p, v, n = run(tmp_path, "UNCERTAIN", "NORMAL")
+    p, v, n = run(tmp_path, "UNCERTAIN", "NORMAL", cfg=THINK)
     assert p.events[0].state == "normal" and n.sent == []
 
 
 def test_failed_thinking_keeps_the_fast_answer(tmp_path):
-    p, v, n = run(tmp_path, "UNCERTAIN", "TIMEOUT")
+    p, v, n = run(tmp_path, "UNCERTAIN", "TIMEOUT", cfg=THINK)
     assert p.events[0].state == "possible" and p.events[0].verdict == "UNCERTAIN"
     assert n.sent == [("alert", 1, "possible")]
 
