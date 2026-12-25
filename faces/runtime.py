@@ -390,6 +390,7 @@ class Player:
         self.stop()
         self.rec, self.t, self.paused, self.state = rec_id, max(0.0, t), False, "playing"
         self._visits, self._faces = {}, []
+        self.alerts.clear()             # "Alerts while playing" = this play only, not earlier recordings (Telegram keeps them)
         self._stop = threading.Event()
         self._resume = threading.Event()
         self._resume.set()

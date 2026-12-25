@@ -216,7 +216,9 @@ def create_app(rt: Runtime, sessions_path: Path = SESSIONS) -> FastAPI:
         if a is None:
             raise HTTPException(404)
         FACES_CACHE.mkdir(parents=True, exist_ok=True)
-        f = FACES_CACHE / f"{a['recording']}_{a['best_t']:.2f}_{a['person_id']}.jpg"
+        # person ids are reused after a delete: the time it was found keeps a new person off an old face
+        found = "".join(c for c in a["found"] if c.isdigit())
+        f = FACES_CACHE / f"{a['recording']}_{a['best_t']:.2f}_{a['person_id']}_{found}.jpg"
         if not f.exists():
             ix = rt.indexes.get(a["recording"])
             img = frame_at(archive.video_path(a["recording"]), a["best_t"]) if ix else None

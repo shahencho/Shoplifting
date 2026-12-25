@@ -220,7 +220,7 @@ input[type=file]{height:auto;padding:10px;cursor:pointer}
 .filebtns .fname{font-size:13px;color:var(--muted)}
 .people{display:flex;flex-direction:column;gap:14px}
 .person{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.person.off{opacity:.55}
+.person.off,.found.off{opacity:.55}
 .person .pph{width:120px;height:120px;border-radius:12px;object-fit:cover;background:#07080A;border:1px solid var(--line);cursor:zoom-in}
 .person .ptop{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .person .pname{font-size:18px;font-weight:600;margin-right:4px}
@@ -331,6 +331,8 @@ input[type=file]{height:auto;padding:10px;cursor:pointer}
   </div>
   <div class=rowhead><h2>Watchlist</h2><span class=upd id=w-count></span></div>
   <div class=people id=w-people></div>
+  <div class=rowhead style="margin-top:40px"><h2>Where they were found</h2><span class=upd>from the search</span></div>
+  <div class=people id=w-found></div>
 </div></template>
 
 <template id=t-recordings><div>
@@ -371,10 +373,8 @@ input[type=file]{height:auto;padding:10px;cursor:pointer}
         white = a usable face, grey = too small, blurry or turned away.</p>
     </section>
     <aside style="min-width:0">
-      <div class=rowhead><h2>Alerts while playing</h2><span class=upd>newest first</span></div>
+      <div class=rowhead><h2>Alerts while playing</h2><span class=upd>this recording, newest first</span></div>
       <div class=alertlist id=l-alerts></div>
-      <div class=rowhead><h2>Watchlist in this recording</h2><span class=upd>from the search</span></div>
-      <div class=apps id=l-apps></div>
     </aside>
   </div>
 </div></template>
@@ -437,7 +437,11 @@ async function refresh(){
   if (screen === "alerts") drawLinked();
 }
 
+// the player runs on the server: leaving Live or closing the tab pauses it, so nothing plays (and alerts) unwatched
+function pauseUnwatched(){ if (screen === "live" && S && S.player.state === "playing") navigator.sendBeacon("/api/player/pause"); }
+addEventListener("pagehide", pauseUnwatched);
 function show(name){
+  if (name !== "live") pauseUnwatched();
   screen = name;
   $("#app").innerHTML = ""; $("#app").appendChild($("#t-" + name).content.cloneNode(true));
   document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === name));
@@ -456,7 +460,7 @@ async function loadPeople(){
 }
 function appRow(a, who){
   return `<div class=app>
-    <img src="/api/appearances/${a.id}/face.jpg" alt="face found" data-zoom loading=lazy>
+    <img src="/api/appearances/${a.id}/face.jpg?k=${encodeURIComponent(`${a.person_id}_${a.best_t}_${a.found}`)}" alt="face found" data-zoom loading=lazy>
     <div class=at><b>${esc(who ? who + " · " : "")}${esc(a.title)}</b><span>${mmss(a.start)}–${mmss(a.end)}</span></div>
     <span class="tag ${a.band}">${BAND[a.band]}</span>
     <div class=acts><button data-playat="${esc(a.recording)}" data-t="${Math.max(0, a.start - 2)}">${icon("play")}Play from here</button>
@@ -472,23 +476,28 @@ function drawPeople(){
   $("#w-count").textContent = `${P.length} ${P.length === 1 ? "person" : "people"} · ${S ? S.recordings : 0} recordings`;
   if (!P.length){
     box.innerHTML = `<div class=empty><div class=circ>${icon("user")}</div><b>Nobody on the watchlist yet.</b><span>Add a photo above.</span></div>`;
+    $("#w-found").innerHTML = "";
     return;
   }
   const n = S ? S.recordings : 0;
-  box.innerHTML = P.map(p => {
+  // results at the bottom of the page, not on the card: the demo adds a person, then finds them on Live
+  $("#w-found").innerHTML = P.map(p => {
     const apps = p.appearances;
     const head = !p.active ? "Switched off: not searched, no alerts"
                : apps.length ? `Seen in <b>${p.recordings_found}</b> of ${n} recording${n === 1 ? "" : "s"}`
                : `Not found in ${n} recording${n === 1 ? "" : "s"}`;
+    return `<div class="found ${p.active ? "" : "off"}"><div class=fh><b>${esc(p.label)}</b> · ${head}</div>
+      <div class=apps>${apps.map(a => appRow(a)).join("")}</div></div>`;
+  }).join("");
+  box.innerHTML = P.map(p => {
     return `<article class="person ${p.active ? "" : "off"}">
-      ${p.photo ? `<img class=pph src="/crops/${esc(p.photo)}" alt="watchlist photo" data-zoom>` : `<div class=pph></div>`}
+      ${p.photo ? `<img class=pph src="/crops/${esc(p.photo)}?k=${encodeURIComponent(p.created)}" alt="watchlist photo" data-zoom>` : `<div class=pph></div>`}
       <div style="min-width:0">
         <div class=ptop><div><span class=pname>${esc(p.label)}</span> <span class=flag>${esc(p.flag)}</span>
             <span class=psrc>${esc(p.source)} · added ${esc(p.created.replace("T", " ").slice(0, 16))} · ${p.faces} face${p.faces === 1 ? "" : "s"}</span></div>
           <div class=pacts><label class=sw title="${p.active ? "On: searched, alerts sent" : "Off"}"><input type=checkbox data-active=${p.id} ${p.active ? "checked" : ""} aria-label="Watch ${esc(p.label)}"><span></span></label>
             <button class=b data-search=${p.id} ${p.active ? "" : "disabled"}>${icon("search")}Search again</button>
             <button class=b data-del=${p.id} data-name="${esc(p.label)}" aria-label="Delete ${esc(p.label)}">${icon("trash")}</button></div></div>
-        <div class=found><div class=fh>${head}</div><div class=apps>${apps.map(a => appRow(a)).join("")}</div></div>
       </div></article>`;
   }).join("");
 }
@@ -578,7 +587,7 @@ function initRecordings(){
 }
 
 // --- live (replay) ---
-let imgOk = false, seenAlert = null;
+let imgOk = false, seenAlert = null, shownRec = null;
 async function initLive(){
   const img = $("#l-img");
   imgOk = false;
@@ -588,7 +597,7 @@ async function initLive(){
   try { R = await api("/api/recordings"); } catch(e){}
   const sel = $("#l-rec");
   sel.innerHTML = (R || []).filter(r => r.indexed).map(r => `<option value="${esc(r.id)}">${esc(r.title)}</option>`).join("");
-  if (S && S.player.recording) sel.value = S.player.recording;
+  shownRec = null;                                             // drawLive sets the dropdown to what is playing
   $("#l-play").onclick = () => play(sel.value, 0);
   $("#l-pause").onclick = async () => { await api(S.player.state === "playing" ? "/api/player/pause" : "/api/player/resume", {}); await refresh(); };
   img.onclick = whereClicked;
@@ -638,6 +647,8 @@ async function whereClicked(ev){
 function drawLive(){
   if (!$("#l-video") || !S) return;
   const pl = S.player;
+  // the dropdown follows the player ("Play from here" on the Watchlist switches recordings before this page has the state)
+  if (pl.recording && pl.recording !== shownRec){ shownRec = pl.recording; $("#l-rec").value = pl.recording; }
   const ph = $("#l-ph");
   ph.hidden = imgOk && ["playing", "paused"].includes(pl.state);
   if (!ph.hidden){
@@ -677,14 +688,6 @@ function drawLive(){
       <div class=btxt><div class=bt>${a.band === "strong" ? "STRONG MATCH" : "POSSIBLE MATCH"} · ${esc(a.person.label)} (${esc(a.person.flag)})</div>
         <div class=bs>${esc(a.title)} at ${mmss(a.t)} · ${chats ? `sent to ${chats} Telegram chat${chats === 1 ? "" : "s"}` : "Telegram: nobody linked"}</div></div>
       <div class=bb><button class=dark data-bannerclose>OK</button></div></div>`;
-  }
-  // watchlist appearances in this recording (from the search)
-  const apps = (P || []).flatMap(p => p.appearances.filter(x => x.recording === pl.recording).map(x => [p, x]));
-  const abox = $("#l-apps"), asig = JSON.stringify([pl.recording, apps.map(([p, x]) => [x.id, x.feedback])]);
-  if (abox.dataset.sig !== asig){
-    abox.dataset.sig = asig;
-    abox.innerHTML = apps.length ? apps.map(([p, x]) => appRow(x, p.label)).join("")
-      : `<span class=muted style="font-size:14px">${pl.recording ? "Nobody from the watchlist found in this recording." : ""}</span>`;
   }
 }
 

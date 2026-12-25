@@ -9,6 +9,7 @@ Secrets in faces/.env: TELEGRAM_BOT_TOKEN (the faces bot's own), DEMO_USER / DEM
 from __future__ import annotations
 
 import argparse
+import asyncio
 from pathlib import Path
 
 import yaml
@@ -45,6 +46,13 @@ def main() -> None:
     from faces.web.app import create_app
 
     class Server(uvicorn.Server):
+        async def startup(self, sockets=None):
+            # Windows: a browser closing the live view logs a ConnectionResetError traceback (harmless, not a crash)
+            loop = asyncio.get_running_loop()
+            loop.set_exception_handler(lambda lp, ctx: None if isinstance(ctx.get("exception"), ConnectionResetError)
+                                       else lp.default_exception_handler(ctx))
+            await super().startup(sockets)
+
         def handle_exit(self, sig, frame):
             rt.closing = True                       # ends live-view streams at Ctrl+C, before uvicorn waits for them
             super().handle_exit(sig, frame)
