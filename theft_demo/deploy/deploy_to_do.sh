@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the theft demo. Runs ON the shared droplet (do-deploy), inside ~/Shoplifting-theft, as pm2 app "theft-demo".
 # Steady state, from the laptop:
-#   git push origin theft-demo
+#   git push origin main
 #   ssh do-deploy "bash ~/Shoplifting-theft/theft_demo/deploy/deploy_to_do.sh"
 # First-time machine setup: theft_demo/deploy/setup_droplet.sh (see theft_demo/deploy/README.md).
 #
@@ -10,7 +10,7 @@
 # SKIP_TESTS=1 skips the theft_demo/tests gate (emergencies only).
 set -euo pipefail
 
-BRANCH="${BRANCH:-theft-demo}"
+BRANCH="${BRANCH:-main}"
 PY=theft_demo/.venv/bin/python
 HEALTH_URL="http://127.0.0.1:8011/"
 

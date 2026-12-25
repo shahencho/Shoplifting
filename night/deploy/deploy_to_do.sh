@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the night watch demo. Runs ON the shared droplet (do-deploy), inside ~/Shoplifting-night, as pm2 app
 # "night-demo". Copied from fire/deploy/deploy_to_do.sh. Steady state, from the laptop:
-#   git push origin night-demo
+#   git push origin main
 #   ssh do-deploy "bash ~/Shoplifting-night/night/deploy/deploy_to_do.sh"
 # First-time setup: night/deploy/setup_droplet.sh (see night/deploy/README.md).
 #
@@ -9,7 +9,7 @@
 # script re-runs its new copy. SKIP_TESTS=1 skips the night/tests gate (emergencies only).
 set -euo pipefail
 
-BRANCH="${BRANCH:-night-demo}"
+BRANCH="${BRANCH:-main}"
 PY=night/.venv/bin/python
 HEALTH_URL="http://127.0.0.1:8014/"
 

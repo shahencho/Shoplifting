@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the fire demo. Runs ON the shared droplet (do-deploy), inside ~/Shoplifting, as pm2 app "fire-demo".
 # Steady state, from the laptop:
-#   git push origin fire-demo
+#   git push origin main
 #   ssh do-deploy "bash ~/Shoplifting/fire/deploy/deploy_to_do.sh"
 # First-time machine setup: fire/deploy/setup_droplet.sh (see fire/deploy/README.md).
 #
@@ -10,7 +10,7 @@
 # SKIP_TESTS=1 skips the fire/tests gate (emergencies only).
 set -euo pipefail
 
-BRANCH="${BRANCH:-fire-demo}"
+BRANCH="${BRANCH:-main}"
 PY=fire/.venv/bin/python
 HEALTH_URL="http://127.0.0.1:8010/"
 

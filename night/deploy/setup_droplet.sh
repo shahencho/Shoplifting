@@ -3,14 +3,14 @@
 # Run from the laptop (repo root), after the DuckDNS name points to the droplet:
 #   ssh do-deploy "NIGHT_DOMAIN=night.alarmius.duckdns.org bash -s" < night/deploy/setup_droplet.sh
 #
-# Additive only: its own clone ~/Shoplifting-night (branch night-demo; fire, theft and faces have their own
+# Additive only: its own clone ~/Shoplifting-night (branch main; fire, theft and faces have their own
 # checkouts), one nginx site + its certbot certificate, a daily clean-up. Does NOT upgrade packages, touch the
 # firewall or restart other apps. Does not create night/.env or start the app: see night/deploy/README.md.
 set -euo pipefail
 
 main() {
   REPO_URL="${REPO_URL:-https://github.com/shahencho/Shoplifting.git}"
-  BRANCH="${BRANCH:-night-demo}"
+  BRANCH="${BRANCH:-main}"
   APP_DIR="$HOME/Shoplifting-night"
   NIGHT_DOMAIN="${NIGHT_DOMAIN:?set NIGHT_DOMAIN, e.g. NIGHT_DOMAIN=night.alarmius.duckdns.org}"
   SITE=/etc/nginx/sites-available/night-demo

@@ -3,7 +3,7 @@
 Same setup as the fire demo (`fire/deploy/README.md`), in its own checkout so the other demos are not touched.
 
 ```
-laptop ──git push──► GitHub (night-demo) ◄──git fetch── droplet ~/Shoplifting-night
+laptop ──git push──► GitHub (main) ◄──git fetch── droplet ~/Shoplifting-night
                                                          ├─ pm2: night-demo (python -m night.run_live, 127.0.0.1:8014)
 browser / phone ──HTTPS──► nginx :443 night.alarmius.duckdns.org ┘
 droplet ──► camera / test recording · OpenRouter (Qwen) · Telegram (own bot)      (all outbound)
@@ -28,7 +28,7 @@ Then open https://night.alarmius.duckdns.org, log in, link Telegram (QR) and pic
 ## Every deploy after that
 
 ```bash
-git push origin night-demo
+git push origin main
 ssh do-deploy "bash ~/Shoplifting-night/night/deploy/deploy_to_do.sh"
 ```
 

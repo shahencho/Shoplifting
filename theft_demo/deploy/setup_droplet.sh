@@ -4,14 +4,14 @@
 #   ssh do-deploy "THEFT_DOMAIN=theft.alarmius.duckdns.org bash -s" < theft_demo/deploy/setup_droplet.sh
 # (DuckDNS resolves every name under alarmius.duckdns.org to the droplet: nothing to add at duckdns.org.)
 #
-# Additive only: its own clone ~/Shoplifting-theft (branch theft-demo; the fire deploy force-checks out
-# fire-demo in ~/Shoplifting, so the two never share a checkout), one nginx site + its certbot certificate
+# Additive only: its own clone ~/Shoplifting-theft (branch main; the fire deploy force-checks out main
+# in ~/Shoplifting, so the two never share a checkout), one nginx site + its certbot certificate
 # and a daily clean-up. Does not create theft_demo/.env or start the app: see theft_demo/deploy/README.md.
 set -euo pipefail
 
 main() {
   REPO_URL="${REPO_URL:-https://github.com/shahencho/Shoplifting.git}"
-  BRANCH="${BRANCH:-theft-demo}"
+  BRANCH="${BRANCH:-main}"
   APP_DIR="$HOME/Shoplifting-theft"
   THEFT_DOMAIN="${THEFT_DOMAIN:?set THEFT_DOMAIN, e.g. THEFT_DOMAIN=theft.alarmius.duckdns.org}"
   SITE=/etc/nginx/sites-available/theft-demo

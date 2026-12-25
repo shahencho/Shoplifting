@@ -4,7 +4,7 @@ Runs on the shared droplet (`ssh do-deploy`) next to the fire and theft demos, t
 certbot. Dashboard: **https://faces.alarmius.duckdns.org**
 
 ```
-laptop ──git push──► GitHub (faces-demo) ◄──git fetch── droplet ~/Shoplifting-faces
+laptop ──git push──► GitHub (main) ◄──git fetch── droplet ~/Shoplifting-faces
                                                         ├─ pm2: faces-demo  (python -m faces.run_live, 127.0.0.1:8012)
 browser / phone ──HTTPS──► nginx :443 (certbot) ────────┘   uploads up to 200 MB
 droplet ──► Telegram (its own bot) · GitHub (face model, once) · YouTube (links; often blocked)   (all outbound)
@@ -26,7 +26,7 @@ droplet ──► Telegram (its own bot) · GitHub (face model, once) · YouTube
 
 ## 1. One-time setup
 
-1. Push `faces-demo` to GitHub.
+1. Push `main` to GitHub.
 2. Setup (from the laptop, repo root):
    ```bash
    ssh do-deploy "FACES_DOMAIN=faces.alarmius.duckdns.org bash -s" < faces/deploy/setup_droplet.sh
@@ -54,7 +54,7 @@ droplet ──► Telegram (its own bot) · GitHub (face model, once) · YouTube
 ## Every deploy after that
 
 ```bash
-git push origin faces-demo
+git push origin main
 ssh do-deploy "bash ~/Shoplifting-faces/faces/deploy/deploy_to_do.sh"
 ```
 

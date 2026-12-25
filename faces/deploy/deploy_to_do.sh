@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the face watchlist demo. Runs ON the shared droplet (do-deploy), inside ~/Shoplifting-faces, as pm2 app
 # "faces-demo". Copied from theft_demo/deploy/deploy_to_do.sh. Steady state, from the laptop:
-#   git push origin faces-demo
+#   git push origin main
 #   ssh do-deploy "bash ~/Shoplifting-faces/faces/deploy/deploy_to_do.sh"
 # First-time machine setup: faces/deploy/setup_droplet.sh (see faces/deploy/README.md).
 #
@@ -10,7 +10,7 @@
 # SKIP_TESTS=1 skips the faces/tests gate (emergencies only).
 set -euo pipefail
 
-BRANCH="${BRANCH:-faces-demo}"
+BRANCH="${BRANCH:-main}"
 PY=faces/.venv/bin/python
 HEALTH_URL="http://127.0.0.1:8012/"
 

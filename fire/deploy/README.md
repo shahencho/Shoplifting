@@ -4,7 +4,7 @@ Runs on the **existing shared droplet** (`ssh do-deploy`, 139.59.136.124) next t
 the same way they run: root, `~/Shoplifting`, pm2, nginx + certbot, a DuckDNS name.
 
 ```
-laptop ──git push──► GitHub (fire-demo) ◄──git fetch── droplet ~/Shoplifting
+laptop ──git push──► GitHub (main) ◄──git fetch── droplet ~/Shoplifting
                                                        ├─ pm2: fire-demo  (python -m fire.run_live, 127.0.0.1:8010)
 browser / phone ──HTTPS──► nginx :443 (certbot) ───────┘
 droplet ──► camera (RTSP / HLS / YouTube) · OpenRouter (Qwen) · Telegram      (all outbound)
@@ -23,7 +23,7 @@ Port 8000 is used by other nginx sites, so fire uses **8010**.
 ## 1. One-time setup
 
 1. **DuckDNS** (free): log in at duckdns.org → add a subdomain (ours: `alarmius`) → current ip `139.59.136.124`.
-2. **Push** `fire-demo` to GitHub (the droplet clones it from there).
+2. **Push** `main` to GitHub (the droplet clones it from there).
 3. **Setup** (from the laptop, repo root):
    ```bash
    ssh do-deploy "FIRE_DOMAIN=alarmius.duckdns.org bash -s" < fire/deploy/setup_droplet.sh
@@ -43,7 +43,7 @@ Port 8000 is used by other nginx sites, so fire uses **8010**.
 ## 2. Every deploy after that
 
 ```bash
-git push origin fire-demo
+git push origin main
 ssh do-deploy "bash ~/Shoplifting/fire/deploy/deploy_to_do.sh"
 ```
 

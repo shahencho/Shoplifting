@@ -10,7 +10,7 @@ set -euo pipefail
 
 main() {
   REPO_URL="${REPO_URL:-https://github.com/shahencho/Shoplifting.git}"   # public repo: no key needed
-  BRANCH="${BRANCH:-fire-demo}"
+  BRANCH="${BRANCH:-main}"
   APP_DIR="$HOME/Shoplifting"
   FIRE_DOMAIN="${FIRE_DOMAIN:?set FIRE_DOMAIN, e.g. FIRE_DOMAIN=firedemo.duckdns.org}"
   SITE=/etc/nginx/sites-available/fire-demo

@@ -4,14 +4,14 @@
 #   ssh do-deploy "FACES_DOMAIN=faces.alarmius.duckdns.org bash -s" < faces/deploy/setup_droplet.sh
 # (DuckDNS resolves every name under alarmius.duckdns.org to the droplet: nothing to add at duckdns.org.)
 #
-# Additive only: its own clone ~/Shoplifting-faces (branch faces-demo; fire and theft have their own checkouts),
+# Additive only: its own clone ~/Shoplifting-faces (branch main; fire and theft have their own checkouts),
 # one nginx site + its certbot certificate and a daily clean-up. Does not create faces/.env or start the app:
 # see faces/deploy/README.md. Copied from theft_demo/deploy/setup_droplet.sh.
 set -euo pipefail
 
 main() {
   REPO_URL="${REPO_URL:-https://github.com/shahencho/Shoplifting.git}"
-  BRANCH="${BRANCH:-faces-demo}"
+  BRANCH="${BRANCH:-main}"
   APP_DIR="$HOME/Shoplifting-faces"
   FACES_DOMAIN="${FACES_DOMAIN:?set FACES_DOMAIN, e.g. FACES_DOMAIN=faces.alarmius.duckdns.org}"
   SITE=/etc/nginx/sites-available/faces-demo
